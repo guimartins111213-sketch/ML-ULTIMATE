@@ -285,8 +285,13 @@ function laterEditorial(){
  return laterMatches().slice().reverse().flatMap(m=>[laterFact(m),laterResponse(m)||laterQuestion(m)].filter(Boolean));
 }
 function laterPressCard(item){
- const route=item.class==="continuous_fact"?"partidas/lote/"+item.batch:"coletiva/lote/"+item.batch;
- return '<article class="panel news-card" data-event-id="'+text(item.id)+'">'+badge(item.class==="continuous_fact"?"PRÉVIA OCR · NÃO APLICADA":item.class==="continuous_response"?"COLETIVA · FICÇÃO":"PAUTA EDITORIAL",item.class==="continuous_fact"?"analysis-tone":"proposal")+'<h2>'+text(item.title)+'</h2><p>'+text(item.text)+'</p><div class="source">'+date(item.date)+' · R'+item.round+'</div>'+link(item.class==="continuous_fact"?"Ver partida":"Ver coletiva",route,"secondary small")+'</article>';
+ if(!item)return "";
+ const fact=item.class==="continuous_fact",route=(fact?"partidas/lote/":"coletiva/lote/")+item.batch;
+ const content=badge(fact?"PRÉVIA OCR · NÃO APLICADA":item.class==="continuous_response"?"COLETIVA · FICÇÃO":"PAUTA EDITORIAL",fact?"analysis-tone":"proposal")+'<h2>'+text(item.title)+'</h2><p>'+text(item.text)+'</p><div class="source">'+date(item.date)+' · R'+item.round+'</div>'+link(fact?"Ver partida":"Ver coletiva",route,"secondary small");
+ if(fact&&/^[0-9]{3}$/.test(item.batch)){
+   return '<article class="panel feed-feature" data-event-id="'+text(item.id)+'"><a class="feed-img" href="#'+route+'" aria-label="Ver evidência da partida"><img loading="lazy" alt="Captura das estatísticas finais" src="/carreira-evidencias/'+item.batch+'/04_estatisticas"></a><div class="feed-content">'+content+'</div></article>';
+ }
+ return '<article class="panel news-card" data-event-id="'+text(item.id)+'">'+content+'</article>';
 }
 function continuousPanel(){
  const c=continuous(),latest=laterMatches().at(-1);
@@ -596,6 +601,20 @@ function officialIndicators(){
  data.factual.indicators.map(v=>'<div class="indicator" data-indicator="'+text(v.id)+'"><div class="indicator-label"><span>'+text(v.label)+'</span><strong class="indicator-value">'+text(num(v.value,2).replace("-","−"))+'</strong></div><div class="indicator-track" role="meter" aria-label="'+text(v.label)+'" aria-valuemin="-5" aria-valuemax="5" aria-valuenow="'+v.value+'"><span class="dot" data-marker="'+((v.value+5)*10)+'"></span></div></div>').join("")+
  '<p class="footnote">Valores não incluem R15, R16 nem narrativa.</p></section>';
 }
+function latestStandings(latest,p,fallback){
+ const standings=latest?latest.diagnostic?.standings?.find(row=>row.side===latest.venue):p?.identity_ok?p.standings.find(row=>row.side==="away"):null;
+ const row=latest||p?.identity_ok?standings:fallback;
+ const label=latest?"R"+latest.round+" OCR":p?.identity_ok?"R16 OCR":"R15 · SAVE";
+ const values=[["POSIÇÃO",row?.position==null?null:row.position+"º"],["PONTOS",row?.points],["JOGOS",row?.played],["SALDO",row?.gd]];
+ return '<section class="panel kpis" aria-label="Classificação candidata '+text(label)+'">'+values.map(([title,value])=>'<div class="kpi"><small>'+text(title+" · "+label)+'</small><strong>'+text(value)+'</strong></div>').join("")+'</section>';
+}
+function recentMatches(){
+ const rows=[...data.factual.history,data.factual.pending_match].map(m=>({round:m.round,home:m.home,away:m.away,result:m.result,route:"partidas/r"+m.round,status:m.status==="review"?"EM REVISÃO":m.mode==="simulated"?"SIMULADA / APLICADA":"APLICADA",pending:m.status==="review"}));
+ const p=r16Match();
+ if(p)rows.push({round:p.round,home:p.home,away:p.away,result:{final_score:{home:p.homeGoals,away:p.awayGoals}},route:"partidas/r16",status:"PRÉVIA PARCIAL",pending:true});
+ for(const m of laterMatches())rows.push({...m,route:batchRoute(m),status:"PRÉVIA OCR",pending:true});
+ return '<section class="panel history-mini"><div class="panel-title"><h3>Histórico recente</h3>'+link("Ver histórico","historico","secondary small")+'</div><div class="mini-grid">'+rows.slice(-4).reverse().map(m=>'<a class="mini-match" href="#'+text(m.route)+'"><small>R'+m.round+'</small><strong>'+text(abbr[m.home]||m.home)+' '+text(score(m))+' '+text(abbr[m.away]||m.away)+'</strong><span class="mini-state '+(m.pending?"pending":"")+'">'+m.status+'</span></a>').join("")+'</div></section>';
+}
 function mainView(){
  const r=data.factual.pending_match,n=data.factual.next_match,s=r.standings,f=data.editorial.items[0],q=data.editorial.items[1],p=partial();
  const latest=laterMatches().at(-1), match=latest?storyFor(latest):r16Match();
@@ -604,9 +623,7 @@ function mainView(){
  return cover+continuousPanel()+targetCard()+'<div class="two-col hero-grid">'+
  '<section class="panel result-hero" aria-label="Resultado da R15 em revisão"><div class="hero-top"><span class="match-label">RODADA '+r.round+' / FIM DE JOGO</span>'+badge("EM REVISÃO","pending neutral")+'</div><h2>Inter empata em casa</h2><div class="score numeric" aria-label="Placar '+text(score(r))+'">'+text(score(r))+'</div><div class="match-teams">'+text(r.home)+' × '+text(r.away)+'</div><div class="match-date">'+date(r.date)+'  •  resultado confirmado pelos prints</div><div class="hero-foot">'+link("Revisar partida","partidas/r15")+'<span class="mvp-inline">MVP &nbsp; '+text(r.mvp.name)+' &nbsp; '+num(r.mvp.rating,1)+'</span></div></section>'+
  (p?r16Hero(p,true):'<section class="panel next-hero" aria-label="Próximo jogo"><div class="panel-title"><h2>Próximo jogo</h2>'+badge("FORA DE CASA","away")+'</div><div class="next-name">'+text(n.home)+'</div><div class="next-opponent">× '+text(n.away)+'</div><p class="next-time">'+date(n.date)+'  •  '+text(n.time.replace(":00","h"))+'  •  Rodada '+n.round+'</p><p class="next-note">Agenda R15; confirmar na Central da R16.</p>'+link("Ver pré-jogo","partidas")+'</section>')+'</div>'+
- (p&&p.identity_ok&&p.standings[1].position!==null&&p.standings[1].points!==null?
- '<section class="panel kpis" aria-label="Classificação candidata do save após R16">'+[["POSIÇÃO · R16 OCR",p.standings[1].position+"º"],["PONTOS · R16 OCR",p.standings[1].points],["JOGOS · R16 OCR",p.standings[1].played],["SALDO · R16 OCR",p.standings[1].gd]].map(x=>'<div class="kpi"><small>'+text(x[0])+'</small><strong>'+text(x[1])+'</strong></div>').join("")+'</section>':
- '<section class="panel kpis" aria-label="Classificação no save da R15">'+[["CLASSIFICAÇÃO NO SAVE · R15",s.position+"º"],["PONTOS NO SAVE",s.points],["JOGOS NO SAVE",s.played],["SALDO DE GOLS","+"+s.gd]].map(x=>'<div class="kpi"><small>'+x[0]+'</small><strong>'+x[1]+'</strong></div>').join("")+'</section>')+journey()+
+ latestStandings(latest,p,s)+journey()+
  '<div class="two-col"><div class="stack"><div><h2 class="section-title">O que acontece no clube</h2><p class="section-subtitle">Fatos, análise e narrativa identificados pela origem.</p></div>'+
  cycleItems().filter(x=>x.class==="qwen_editorial").slice(0,1).map(cycleNewsCard).join("")+
  cycleItems().filter(x=>x.class==="editorial_reaction").slice(0,1).map(cycleNewsCard).join("")+
@@ -617,7 +634,7 @@ function mainView(){
  '<article class="panel news-card">'+badge("ANÁLISE • INTERPRETAÇÃO","analysis-tone")+'<h3>'+text(data.flow.analysis.title)+'</h3><p>'+text(data.flow.analysis.text)+'</p><div class="actions">'+link("Ver estatísticas","partidas/r15","secondary small")+'</div></article>'+
  (session.response?'<article class="panel news-card">'+badge("COLETIVA • FICÇÃO DA SESSÃO","proposal")+'<h3>'+text(responseItem().title)+'</h3><p class="quote-text">“'+text(responseItem().text)+'”</p><div class="actions">'+link("Ver coletiva","coletiva")+link("Ver imprensa","imprensa","secondary small")+'</div></article>':
  '<article class="panel news-card">'+badge("PAUTA • NÃO REGISTRADA","proposal")+'<h3>'+text(q.title)+'</h3><p>'+text(q.text)+'</p><div class="actions">'+link("Ver coletiva","coletiva")+'</div></article>')+
- '<section class="panel history-mini"><h3>Histórico recente</h3><div class="mini-grid">'+[...data.factual.history,r].map(m=>'<a class="mini-match" href="#partidas/r'+m.round+'"><small>R'+m.round+'</small><strong>'+text(abbr[m.home]||m.home)+' '+m.result.final_score.home+'–'+m.result.final_score.away+' '+text(abbr[m.away]||m.away)+'</strong><span class="mini-state '+(m.status==="review"?"pending":"")+'">'+(m.status==="review"?"EM REVISÃO":m.mode==="simulated"?"SIMULADA / APLICADA":"APLICADA")+'</span></a>').join("")+(r16Match()?'<a class="mini-match" href="#partidas/r16"><small>R16</small><strong>BOT '+r16Match().homeGoals+'–'+r16Match().awayGoals+' INT</strong><span class="mini-state pending">PRÉVIA PARCIAL</span></a>':"")+'</div></section></div>'+
+ recentMatches()+'</div>'+
  '<div class="stack">'+cyclePanel()+officialIndicators()+storySummary()+'</div></div>';
 }
 function matchesTabs(active){

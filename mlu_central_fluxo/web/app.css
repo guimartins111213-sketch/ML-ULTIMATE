@@ -105,3 +105,5 @@ dialog{background:var(--panel);border:1px solid var(--line);color:var(--text);pa
 .capture-check{display:flex;align-items:center;gap:8px;margin:14px 0}
 .review-core{border-top:1px solid #394149;padding-top:12px;display:grid;gap:8px}
 .queue-log{white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto;font-size:11px;color:#afbecb}
+
+.mini-match strong{white-space:normal;overflow-wrap:anywhere}.feed-feature .feed-img{min-width:0}.stack>.feed-feature{grid-template-columns:minmax(0,38%) minmax(0,1fr)}@media(max-width:680px){.stack>.feed-feature{grid-template-columns:1fr}.feed-feature .feed-content{padding:14px}}

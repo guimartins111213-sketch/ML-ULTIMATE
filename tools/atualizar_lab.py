@@ -1,5 +1,5 @@
-"""Atualização do código versionado sobre CARREIRA_BASE, sem enviar dados ao Git."""
-import argparse,base64,gzip,hashlib,json,os,shutil,socket,stat,subprocess,sys,tempfile
+"""Atualização do código versionado sobre versões reconhecidas da Central, sem enviar dados ao Git."""
+import argparse,base64,hashlib,json,os,shutil,socket,stat,subprocess,sys,tempfile
 from pathlib import Path
 def sha(b):return hashlib.sha256(b).hexdigest()
 def require(ok,msg):
@@ -54,8 +54,25 @@ def main():
     target=safe(lab/"mlu_central_fluxo",True)
     repo=Path(__file__).resolve().parents[1]
     source=repo/"mlu_central_fluxo"
-    old=json.loads(read(repo/"tools/manifest_base.json"))
+    origins=[json.loads(read(repo/"tools"/name)) for name in (
+        "manifest_base.json","manifest_ciclo_712c.json","manifest_ciclo_f420.json")]
     new=json.loads(read(source/"MANIFEST.json"))
+    current=json.loads(read(target/"MANIFEST.json"))
+    # Each destination has its own rollback, leaving older backups intact.
+    fingerprint=sha(json.dumps(new,sort_keys=True,separators=(",",":")).encode())[:16]
+    backup=target/(".ciclo_rollback_"+fingerprint+".json")
+    stopped(lab);protected=state_hashes(lab)
+    if not a.rollback and current==new:
+        verify(target,new);print("CICLO JA ATUALIZADO");return 0
+    if a.rollback:
+        require(backup.exists(),"Backup deste ciclo inexistente.")
+        saved=json.loads(read(backup))
+        old=json.loads(base64.b64decode(saved["MANIFEST.json"],validate=True))
+        require(current==new,"Rollback exige a versão instalada correspondente.")
+        verify(target,new)
+    else:
+        old=current
+    require(old in origins,"Manifesto de origem não reconhecido.")
     require(set(old["files"]) <= set(new["files"]),"Remoção de arquivos não autorizada.")
     patch={}
     for k,h in new["files"].items():
@@ -65,8 +82,7 @@ def main():
         require(p.parts[0]!="data" and p.parts[:2]!=("web","evidencias") and p.suffix in (".py",".cjs",".js",".css",".html",".cmd",".txt"),"Somente código/texto permitido: "+k)
         patch[k]=read(source/p)
     for k,b in patch.items():require(sha(b)==new["files"][k],"Payload corrompido.")
-    stopped(lab);protected=state_hashes(lab)
-    lock=target/".base_update.lock";backup=target/".ciclo_rollback.json"
+    lock=target/".base_update.lock"
     try:fd=os.open(lock,os.O_CREAT|os.O_EXCL|os.O_WRONLY)
     except FileExistsError:raise ValueError("Atualização em andamento ou interrompida. Não abra a Central até verificar.")
     os.close(fd)
@@ -76,6 +92,11 @@ def main():
         for name in patch.keys() & old["files"].keys():
             data = base64.b64decode(saved[name], validate=True)
             require(sha(data) == old["files"][name], "Backup inválido: " + name)
+        # Verify all newly introduced paths before touching any file.
+        for k in patch.keys()-old["files"].keys():
+            f=target/k
+            if f.exists() or f.is_symlink():
+                require(sha(read(f))==new["files"][k],"Arquivo novo divergente: "+k)
         for k in patch:
             f=target/k
             if k in old["files"]:
@@ -88,8 +109,9 @@ def main():
         verify(target,old)
     try:
         if a.rollback:
-            require(backup.exists(),"Backup inexistente.")
-            saved=json.loads(read(backup))
+            # Recheck under lock: no other updater may change the installed base.
+            verify(target,new)
+            require(json.loads(read(backup))==saved,"Backup alterado.")
             for k in patch:
                 f=target/k
                 if f.exists():require(sha(read(f)) in {old["files"].get(k),new["files"][k]},"Não sobrescrever versão desconhecida: "+k)
@@ -97,8 +119,6 @@ def main():
             backup.unlink()
             print("ROLLBACK OK | base anterior restaurada | dados preservados")
             return 0
-        if json.loads(read(target/"MANIFEST.json"))==new:
-            verify(target,new);print("CICLO JA ATUALIZADO");return 0
         verify(target,old)
         before=snapshot(target)
         require(shutil.which("node"),"Node.js não encontrado no PATH. A atualização não foi aplicada.")

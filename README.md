@@ -20,7 +20,7 @@ Os testes de regressão completos exigem os arquivos locais já existentes da ba
 
 ## Instalação (quando estiver disponível o Windows)
 
-Feche a Central existente. No Windows, abra **ATUALIZAR_E_ABRIR.cmd** na cópia do Git e selecione a raiz do laboratório que contém `career_state.json`. Após verificar a instalação, o programa abre a Central no navegador. Para atualizar apenas pelo terminal, execute `py -3 tools/atualizar_lab.py "CAMINHO_DA_RAIZ_DO_LAB"`. O atualizador recusa versões desconhecidas, verifica a projeção antes/depois e preserva os dados. Não executa OCR ou Ollama. Rollback: mesmo comando com `--rollback`. O backup deste ciclo fica em `mlu_central_fluxo/.ciclo_rollback.json`, separado de backups anteriores.
+Feche a Central existente. No Windows, abra **ATUALIZAR_E_ABRIR.cmd** na cópia do Git e selecione a raiz do laboratório que contém `career_state.json`. Após verificar a instalação, o programa abre a Central no navegador. Para atualizar apenas pelo terminal, execute `py -3 tools/atualizar_lab.py "CAMINHO_DA_RAIZ_DO_LAB"`. O atualizador recusa versões desconhecidas, verifica a projeção antes/depois e preserva os dados. Não executa OCR ou Ollama. Rollback: mesmo comando com `--rollback`. O backup deste ciclo fica em `mlu_central_fluxo/.ciclo_rollback_<hash>.json`. O rollback restaura a origem imediatamente anterior reconhecida; backups antigos permanecem disponíveis.
 
 O novo ciclo ainda é sandbox; não aplica partidas ao motor nem altera os indicadores oficiais.
 
@@ -34,4 +34,12 @@ A demonstração publicada corresponde ao commit de hospedagem `332d9d53cee06beb
 
 A Central exibe a última prévia com captura, reúne as reações na categoria Torcida e organiza os eventos por data e identidade. No OCR, números separados e nomes de clubes com sufixos exigem revisão. Verificação desta retomada: cinco testes de recuperação numérica e comparação dos oito arquivos com a versão hospedada. A coletiva, a meta defensiva e a recarga do histórico foram verificadas no navegador no ciclo anterior.
 
-Próxima prioridade: validar a atualização incremental a partir de uma instalação que já esteja em CARREIRA_CICLO, usando uma cópia de laboratório. O atualizador existente reconhece a origem congelada e a versão de destino exata. O diário oficial e os indicadores continuam fora desse fluxo.
+### Ciclo seguinte — atualização incremental e Hub
+
+- O atualizador aceita os manifestos CARREIRA_BASE e CARREIRA_CICLO dos commits `712c31a` e `f420497`, além do destino exato. Verifica os hashes antes da instalação e cria backup por destino, preservando backups anteriores.
+- A Central acompanha a classificação da última prévia, deixando os campos indisponíveis em branco. O histórico recente inclui as novas rodadas e abre diretamente o lote. As notícias de novas partidas exibem a captura das estatísticas finais.
+- Testes em cópias descartáveis das duas origens CARREIRA_CICLO: atualização, repetição, rollback, reinstalação e recusa de arquivo alterado. Teste HTTP de continuidade com duas inicializações JS em DOM mínimo e teste de rotas/frontend passaram. Zero OCR, zero Ollama e nenhum acesso à carreira oficial.
+- Repetição local: `python -B tools/test_atualizacao_incremental.py CAMINHO_DA_CENTRAL_ANTERIOR` (exige uma cópia completa da origem); `python -B mlu_central_fluxo/tests/test_continuity_http.py`; `node mlu_central_fluxo/tests/test_frontend.cjs`.
+- A demonstração hospedada continua na versão publicada anteriormente.
+
+Próxima prioridade: melhorar a variedade e a continuidade das manchetes e reações a partir do histórico de resultados e da meta narrativa, mantendo o contrato editorial determinístico e a opção de uma chamada local ao Qwen por partida.

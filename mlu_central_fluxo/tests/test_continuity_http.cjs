@@ -2,7 +2,7 @@
 // Real HTTP + real filesystem + JS contexts. DOM minimal, not Chromium.
 // R16 test projection is transcribed from the real screenshots only.
 const A=require("node:assert/strict"),vm=require("node:vm"),fs=require("node:fs"),path=require("node:path"),base=path.resolve(__dirname,".."),url=process.argv[2];
-const scripts=["storylets.js","narrative_memory.js","app.js"].map(n=>fs.readFileSync(path.join(base,"web",n),"utf8"));
+const scripts=["storylets.js","narrative_memory.js","matchday.js","app.js"].map(n=>fs.readFileSync(path.join(base,"web",n),"utf8"));
 const get=async()=>await (await fetch(url+"/api/narrative-memory")).json();
 const delay=()=>new Promise(r=>setTimeout(r,15));
 async function boot(){
@@ -36,6 +36,10 @@ async function boot(){
  await b.go("imprensa");let ids=b.run("editorialItems().map(x=>x.id)");A.equal(new Set(ids).size,ids.length);
  A.equal(b.run("editorialItems().filter(x=>x.class==='continuous_response').length"),1);
  await b.go("historico");A.ok(b.html().includes("TESTE - nova coletiva de continuidade."));
- await b.go("central");A.ok(b.html().includes("Carreira contínua"));A.deepEqual(await get(),receipt);
+ await b.go("central");A.ok(b.html().includes("Carreira contínua"));
+ A.ok(b.run("recentMatches().includes('partidas/lote/001')"));
+ A.ok(b.run("latestStandings(laterMatches().at(-1),partial(),{}).includes('R19 OCR')"));
+ A.ok(b.run("laterPressCard(laterFact(laterMatches().at(-1))).includes('/carreira-evidencias/001/04_estatisticas')"));
+A.deepEqual(await get(),receipt);
  console.log("HTTP CONTINUIDADE OK | diário real restaurado, nova referência, nova coletiva, 1/2/0 após reinicialização, sem duplicação");
 })().catch(e=>{console.error(String(e).slice(0,500));process.exitCode=1});
