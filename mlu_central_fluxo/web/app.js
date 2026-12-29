@@ -224,8 +224,8 @@ function r16Fact(){
 }
 function r16Question(){
  const m=r16Match();if(!m)return null;
- const question=m.gf===m.ga?"Depois do empate, qual deve ser a prioridade para o próximo jogo?":m.gf>m.ga?"O que pretende manter depois desta vitória?":"Qual será a prioridade após este resultado?";
- return {id:"question:"+m.id+":post",class:"r16_question",title:question,text:"Pergunta editorial gerada pelo sistema a partir do resultado em prévia. Uma pergunta, sem inventar lances.",date:m.date};
+ const question=(!r16Response && editorialContext(m)?.question)||(m.gf===m.ga?"Depois do empate, qual deve ser a prioridade para o próximo jogo?":m.gf>m.ga?"O que pretende manter depois desta vitória?":"Qual será a prioridade após este resultado?");
+ return {id:"question:"+m.id+":post",class:"r16_question",title:question,text:editorialContext(m)?.context||"Pergunta editorial gerada pelo sistema a partir do resultado em prévia. Uma pergunta, sem inventar lances.",date:m.date};
 }
 function r16ResponseItem(){
  const m=r16Match(),q=r16Question();
@@ -235,19 +235,30 @@ function r16ResponseItem(){
 const continuous=()=>data?.flow?.continuous||{matches:[],batches:[],next_batch:"001",status:"awaiting"};
 const laterMatches=()=>continuous().matches;
 const editorialCycle=()=>data?.editorial?.cycle||{matches:[],items:[],questions:{},summary:{games:0},pending:0,attempts:0,audit:{}};
+function editorialContext(m){
+ if(!m)return null;
+ return globalThis.MLUMatchday?.editorial(m,storyMatches,storySuspended?[]:(storyModel?.log||[]),storySuspended?[]:[r16Response?.match,...nextResponses.map(x=>x.match)])||null;
+}
 function cycleItems(){
- const items=editorialCycle().items.slice().reverse(),m=r16Match();
- if(m&&!items.some(x=>x.match_id===m.id&&x.class==="editorial_reaction")){
-   const title=m.gf===m.ga?"Um ponto e uma pergunta na arquibancada":m.gf>m.ga?"Apoio para a próxima rodada":"Cobrança após o resultado";
-   const body=m.gf===m.ga?"Na arquibancada fictícia, o empate divide a conversa entre valorizar o ponto e querer uma vitória no próximo jogo.":m.gf>m.ga?"Na cena fictícia, o torcedor espera ver a equipe repetir o resultado.":"Na cena fictícia, o torcedor pede uma resposta coletiva no próximo compromisso.";
-   items.push({id:"editorial_reaction:"+m.id,match_id:m.id,date:m.date,class:"editorial_reaction",title,text:body,origin:"fiction",source_refs:[m.source],editorial_source:"deterministic",editorial_status:"deterministic"});
- }
- return items;
+ const items=editorialCycle().items.slice().reverse();
+ if(!globalThis.MLUMatchday?.editorial)return items;
+ const byId=new Map(items.map(x=>[x.id,x]));
+ return storyMatches.filter(m=>m.origin==="ocr_partial").slice().reverse().flatMap(m=>{
+   const c=editorialContext(m);if(!c)return [];
+   const batch=laterMatches().find(x=>x.match_id===m.id)?.batch;
+   const status=editorialCycle().matches.find(x=>x.match_id===m.id)?.status||"deterministic";
+   return [["qwen_editorial",c.title,c.text],["editorial_reaction",c.reaction,c.fan]].map(([kind,title,body])=>{
+     const id=kind+":"+m.id, old=byId.get(id), qwen=old?.editorial_source==="qwen";
+     return {id,class:kind,match_id:m.id,date:m.date,batch,origin:"fiction",title,text:body,
+       ...(qwen?{selection:old.title,selectionText:old.text}:{}),source_refs:c.source_refs,
+       editorial_source:qwen?"qwen_context":"deterministic",editorial_status:old?.editorial_status||status};
+   });
+ });
 }
 const cycleLabels={pending:"EDITORIAL PENDENTE",accepted:"QWEN CONFIRMADO",rejected:"FALLBACK · SEM RETRY",attempted:"TENTATIVA REGISTRADA · FALLBACK",deterministic:"DETERMINÍSTICO",blocked:"REGISTRO BLOQUEADO"};
-const cycleMode=item=>item.editorial_source==="deterministic"?"LOCAL · FICÇÃO":"QWEN · FICÇÃO";
+const cycleMode=item=>item.editorial_source==="qwen_context"?"QWEN + CONTEXTO LOCAL · FICÇÃO":item.editorial_source==="qwen"?"QWEN · FICÇÃO":"LOCAL · FICÇÃO";
 function cycleNewsCard(item){
- return '<article class="panel news-card" data-event-id="'+text(item.id)+'">'+badge(cycleMode(item),"proposal")+'<h2>'+text(item.title)+'</h2><p>'+text(item.text)+'</p><div class="source">'+date(item.date)+' · '+text(cycleLabels[item.editorial_status]||"PAUTA FICTÍCIA")+'</div>'+link("Ver partida",item.batch?"partidas/lote/"+item.batch:"partidas/r16","secondary small")+'</article>';
+ return '<article class="panel news-card" data-event-id="'+text(item.id)+'">'+badge(cycleMode(item),"proposal")+'<h2>'+text(item.title)+'</h2><p>'+text(item.text)+'</p>'+(item.selection?'<details class="small"><summary>Enfoque editorial selecionado pelo Qwen</summary><p>'+text(item.selection)+' — '+text(item.selectionText)+'</p></details>':"")+'<div class="source">'+date(item.date)+' · '+text(cycleLabels[item.editorial_status]||"PAUTA FICTÍCIA")+'</div>'+link("Ver partida",item.batch?"partidas/lote/"+item.batch:"partidas/r16","secondary small")+'</article>';
 }
 function cyclePanel(){
  const c=editorialCycle(),a=c.summary,r=c.matches.at(-1);
@@ -274,12 +285,12 @@ function laterFact(m){
 function laterQuestion(m){
  const k=storyFor(m);if(!k)return null;
  const t=(storyModel?.log||[]).find(x=>x.matchId===k.id&&["followup","reopened"].includes(x.phase)&&x.rule==="concede_at_most_one");
- const question=t?(t.phase==="followup"?"A meta defensiva foi atingida no placar observado. O que pretende manter?":"A meta defensiva não foi atingida. Qual será a prioridade agora?"):(editorialCycle().questions[k.id]?.text||(k.gf>k.ga?"O que pretende manter depois da vitória?":k.gf<k.ga?"Qual será a prioridade após a derrota?":"Depois do empate, o que precisa ser priorizado?"));
- return {id:"question:"+k.id+":post",class:"continuous_question",title:question,text:"Pauta editorial baseada na prévia; não presume lances.",date:k.date,batch:m.batch,round:k.round};
+ const question=editorialContext(k)?.question||(t?(t.phase==="followup"?"A meta defensiva foi atingida no placar observado. O que pretende manter?":"A meta defensiva não foi atingida. Qual será a prioridade agora?"):(editorialCycle().questions[k.id]?.text||(k.gf>k.ga?"O que pretende manter depois da vitória?":k.gf<k.ga?"Qual será a prioridade após a derrota?":"Depois do empate, o que precisa ser priorizado?")));
+ return {id:"question:"+k.id+":post",class:"continuous_question",title:question,text:editorialContext(k)?.context||"Pauta editorial baseada na prévia; não presume lances.",date:k.date,batch:m.batch,round:k.round};
 }
 function laterResponse(m){
  const q=laterQuestion(m),r=nextResponses.find(x=>x.match===m.match_id);
- return q&&r?{id:"response:"+m.match_id+":post",class:"continuous_response",title:"Declaração do treinador após a R"+m.round,text:r.text,date:m.date,batch:m.batch,round:m.round,question:q.title}:null;
+ return q&&r?{id:"response:"+m.match_id+":post",class:"continuous_response",title:"Declaração do treinador após a R"+m.round,text:r.text,date:m.date,batch:m.batch,round:m.round,question:null}:null;
 }
 function laterEditorial(){
  return laterMatches().slice().reverse().flatMap(m=>[laterFact(m),laterResponse(m)||laterQuestion(m)].filter(Boolean));
@@ -385,7 +396,7 @@ function laterMatchView(m){
 function laterCollectiveView(m){
  if(storySuspended)return narrativeBlocked();
  const q=laterQuestion(m),r=laterResponse(m);
- return '<section class="panel screen-hero">'+badge("COLETIVA FICTÍCIA · R"+m.round,"proposal")+'<h2>'+text(m.home)+' '+text(score(m))+' '+text(m.away)+'</h2><p>Declaração narrativa, sem efeito oficial.</p></section><section class="panel"><h2>'+text(q?.title||"Pauta indisponível")+'</h2><label for="next-answer">Resposta do treinador</label><textarea id="next-answer" rows="4" maxlength="1000" data-match="'+text(m.match_id)+'">'+text(nextDrafts[m.match_id]??r?.text??"")+'</textarea><div class="actions"><button id="publish-next" class="btn" data-batch="'+text(m.batch)+'" '+(!String(nextDrafts[m.match_id]??r?.text??"").trim()||filePending?"disabled":"")+'>Publicar no sandbox</button>'+(r?'<button id="withdraw-next" class="btn secondary" data-batch="'+text(m.batch)+'">Retirar publicação</button>':"")+'</div>'+(r?'<div class="draft-preview published"><strong>Declaração publicada</strong><p>'+text(r.text)+'</p></div>':"")+'<p class="small muted">'+text(fileNotice||storyNotice)+'</p>'+link("Ver imprensa","imprensa","secondary")+'</section>';
+ return '<section class="panel screen-hero">'+badge("COLETIVA FICTÍCIA · R"+m.round,"proposal")+'<h2>'+text(m.home)+' '+text(score(m))+' '+text(m.away)+'</h2><p>Declaração narrativa, sem efeito oficial.</p></section><section class="panel"><h2>'+text(q?.title||"Pauta indisponível")+'</h2><p class="small muted">'+text(q?.text||"")+(r?" · Pauta atual; a resposta anterior permanece registrada.":"")+'</p><label for="next-answer">Resposta do treinador</label><textarea id="next-answer" rows="4" maxlength="1000" data-match="'+text(m.match_id)+'">'+text(nextDrafts[m.match_id]??r?.text??"")+'</textarea><div class="actions"><button id="publish-next" class="btn" data-batch="'+text(m.batch)+'" '+(!String(nextDrafts[m.match_id]??r?.text??"").trim()||filePending?"disabled":"")+'>Publicar no sandbox</button>'+(r?'<button id="withdraw-next" class="btn secondary" data-batch="'+text(m.batch)+'">Retirar publicação</button>':"")+'</div>'+(r?'<div class="draft-preview published"><strong>Declaração publicada</strong><p>'+text(r.text)+'</p></div>':"")+'<p class="small muted">'+text(fileNotice||storyNotice)+'</p>'+link("Ver imprensa","imprensa","secondary")+'</section>';
 }
 function storySummary(){
  const e=storyModel?.active?.[0],reaction=storyReactions()[0];
@@ -441,10 +452,10 @@ function editorialItems(){
  // The factual array is never mutated. Re-publishing replaces the same stable ID.
  const all=[...data.editorial.items,data.flow.analysis];
  if(session.response)all.push(responseItem());
- return [...cycleItems(),...(data.editorial.qwen_items||[]),...laterEditorial(),...[r16Fact(),r16Question(),r16ResponseItem()].filter(Boolean),...storyReactions(),...storyFeedItems(),...all];
+ return [...cycleItems(),...(data.editorial.qwen_items||[]),...laterEditorial(),...[r16Fact(),r16ResponseItem()||r16Question()].filter(Boolean),...storyReactions(),...storyFeedItems(),...all];
 }
 function sessionTimeline(){
- return [...(storyModel?.log||[]).slice().reverse(),...storyReactions(),...cycleItems(),...(data.editorial.qwen_items||[]),...laterMatches().map(laterResponse),r16ResponseItem(),responseItem(),planItem()].filter(Boolean);
+ return [...(storyModel?.log||[]).slice().reverse(),...storyReactions(),...cycleItems(),...(data.editorial.qwen_items||[]),...laterMatches().map(m=>laterResponse(m)||laterQuestion(m)),r16ResponseItem()||r16Question(),responseItem(),planItem()].filter(Boolean);
 }
 function spotlight(){
  if(!session.reviewSeen)return ["Revisar o pós-jogo da R15","partidas/r15"];
@@ -627,7 +638,7 @@ function mainView(){
  '<div class="two-col"><div class="stack"><div><h2 class="section-title">O que acontece no clube</h2><p class="section-subtitle">Fatos, análise e narrativa identificados pela origem.</p></div>'+
  cycleItems().filter(x=>x.class==="qwen_editorial").slice(0,1).map(cycleNewsCard).join("")+
  cycleItems().filter(x=>x.class==="editorial_reaction").slice(0,1).map(cycleNewsCard).join("")+
- (laterMatches().length?laterPressCard(laterFact(laterMatches().at(-1))):"")+
+ (latest?laterPressCard(laterFact(latest))+laterPressCard(laterResponse(latest)||laterQuestion(latest)):"")+
  (r16Fact()?'<article class="panel news-card">'+badge("PRÉVIA OCR · R16","analysis-tone")+'<h3>'+text(r16Fact().title)+'</h3><p>'+text(r16Fact().text)+'</p><div class="actions">'+link("Revisar R16","partidas/r16","secondary small")+link(r16ResponseItem()?"Rever coletiva R16":"Coletiva R16","coletiva/r16","secondary small")+'</div></article>':"")+
  (r16ResponseItem()?'<article class="panel news-card">'+badge("COLETIVA R16 • FICÇÃO","proposal")+'<h3>'+text(r16ResponseItem().title)+'</h3><p class="quote-text">“'+text(r16ResponseItem().text)+'”</p>'+link("Ver coletiva R16","coletiva/r16","secondary small")+'</article>':"")+
  '<article class="panel news-card">'+badge("FATO • PRINT","fact")+'<h3>'+text(f.title)+'</h3><p>'+text(f.text)+'</p><div class="source">21 jun • R15 • autores dos gols não informados</div></article>'+
@@ -716,7 +727,7 @@ function sessionHistory(){
  const events=sessionTimeline();
  const records=globalThis.MLUMatchday?.chronology(events)||events.sort((a,b)=>String(b.date).localeCompare(String(a.date)));
  return '<section class="panel session-history"><div class="panel-title"><div><h2>Linha do tempo narrativa</h2><p class="card-subtitle">Situações e decisões fictícias, independentes do histórico de resultados.</p></div>'+badge(storyPersist?"FICÇÃO / MEMÓRIA LOCAL":"FICÇÃO / SESSÃO","proposal")+'</div>'+
- (records.length?'<div class="session-records">'+records.map(x=>'<article class="session-record" data-event-id="'+text(x.id)+'"><div><small>'+date(x.date)+' • '+(x.class==="storylet"?"Bastidores · ficção":x.class==="reaction"?"Repercussão · ficção":x.class==="session_plan"?"Plano previsto":["qwen_editorial","editorial_reaction"].includes(x.class)?cycleMode(x):"Coletiva")+'</small><h3>'+text(x.title)+'</h3><p class="quote-text">'+text(x.text)+'</p>'+(x.note?'<p class="quote-text muted">'+text(x.note)+'</p>':"")+'</div>'+link("Rever",["storylet","reaction"].includes(x.class)?"bastidores":x.class==="continuous_response"?"coletiva/lote/"+x.batch:x.class==="r16_response"?"coletiva/r16":x.class==="session_plan"?"partidas":["qwen_editorial","editorial_reaction"].includes(x.class)?"imprensa":"coletiva","secondary small")+'</article>').join("")+'</div>':'<p class="muted">Nenhuma declaração ou plano registrado nesta sessão.</p>')+'</section>';
+ (records.length?'<div class="session-records">'+records.map(x=>'<article class="session-record" data-event-id="'+text(x.id)+'"><div><small>'+date(x.date)+' • '+(x.class==="storylet"?"Bastidores · ficção":x.class==="reaction"?"Repercussão · ficção":x.class==="session_plan"?"Plano previsto":["qwen_editorial","editorial_reaction"].includes(x.class)?cycleMode(x):"Coletiva")+'</small><h3>'+text(x.title)+'</h3><p class="quote-text">'+text(x.text)+'</p>'+(x.note?'<p class="quote-text muted">'+text(x.note)+'</p>':"")+'</div>'+link("Rever",["storylet","reaction"].includes(x.class)?"bastidores":["continuous_response","continuous_question"].includes(x.class)?"coletiva/lote/"+x.batch:["r16_response","r16_question"].includes(x.class)?"coletiva/r16":x.class==="session_plan"?"partidas":["qwen_editorial","editorial_reaction"].includes(x.class)?"imprensa":"coletiva","secondary small")+'</article>').join("")+'</div>':'<p class="muted">Nenhuma declaração ou plano registrado nesta sessão.</p>')+'</section>';
 }
 function consequencePanel(){
  const r=storyReactions()[0];if(!r)return "";

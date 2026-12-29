@@ -28,6 +28,10 @@ async function boot(){
  await a.go("importacoes");A.ok(a.html().includes("Lote 001"));A.ok(a.html().includes("Ver partida"));
  await a.go("partidas/lote/001");A.ok(a.html().includes("Revisão da Rodada")||a.html().includes("Clube Teste A"));
  await a.go("coletiva/lote/001");
+ A.ok(a.html().includes("limite de um gol sofrido"));
+ const question=a.run("laterQuestion(laterMatches().at(-1)).title");
+ A.ok(a.run("cycleItems().some(x=>x.title.includes('meta em aberto')&&x.text.includes('R16'))"));
+ A.ok(a.run("sessionTimeline().some(x=>x.class==='continuous_question')"));
  a.input("next-answer","TESTE - nova coletiva de continuidade.");a.click("publish-next",{batch:"001"});
  await a.wait(()=>a.run("!filePending"));A.ok(a.html().includes("DIÁRIO CONFIRMADO"));
  const receipt=await get(),stored=JSON.parse(receipt.raw);A.equal(stored.refs.length,5);A.equal(stored.entries.responsesNext.length,1);
@@ -35,8 +39,10 @@ async function boot(){
  A.ok(b.html().includes("<strong>2</strong><span>Coletivas</span>"));
  await b.go("imprensa");let ids=b.run("editorialItems().map(x=>x.id)");A.equal(new Set(ids).size,ids.length);
  A.equal(b.run("editorialItems().filter(x=>x.class==='continuous_response').length"),1);
+ A.equal(b.run("laterQuestion(laterMatches().at(-1)).title"),question);
+ A.ok(b.html().includes("meta em aberto"));
  await b.go("historico");A.ok(b.html().includes("TESTE - nova coletiva de continuidade."));
- await b.go("central");A.ok(b.html().includes("Carreira contínua"));
+ await b.go("central");A.ok(b.html().includes("Carreira contínua")); A.ok(b.html().includes("meta em aberto")); A.ok(b.html().includes("TESTE - nova coletiva de continuidade."));
  A.ok(b.run("recentMatches().includes('partidas/lote/001')"));
  A.ok(b.run("latestStandings(laterMatches().at(-1),partial(),{}).includes('R19 OCR')"));
  A.ok(b.run("laterPressCard(laterFact(laterMatches().at(-1))).includes('/carreira-evidencias/001/04_estatisticas')"));

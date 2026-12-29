@@ -27,7 +27,73 @@
       '</h2>' + (destination ? '<a class="md-link" href="' + escape(destination) +
       '">Abrir partida</a>' : '') + '</div></section>';
   }
-  const api = Object.freeze({escape, chronology, cover});
+  // Editorial projection only: never changes the story journal or model selection.
+  // A match can only recall evidence strictly before it, plus its own evaluated goal.
+  const outcome = m => m.gf > m.ga ? "V" : m.gf < m.ga ? "D" : "E";
+  const opponent = m => m.side === "away" ? m.home : m.away;
+  const identity = s => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const result = m => "R" + m.round + ": " + m.home + " " + m.homeGoals + "–" + m.awayGoals + " " + m.away;
+  function editorial(match, history, log = [], responses = []) {
+    const index = history.findIndex(m => m.id === match.id);
+    if (index < 0) return null;
+    const past = history.slice(0, index), previous = past.at(-1);
+    const last = [...past.slice(-2), match], rival = opponent(match);
+    const trend = last.map(outcome).join("");
+    const current = outcome(match), club = match.side === "away" ? match.away : match.home;
+    const where = match.side === "away" ? "fora" : "em casa";
+    const refs = new Set([match.source]);
+    const reference = m => { if (m) refs.add(m.source); return result(m); };
+    const olderRival = past.slice().reverse().find(m => identity(opponent(m)) === identity(rival));
+    const evaluated = log.filter(x => x.matchId === match.id && ["followup", "reopened"].includes(x.phase)).find(x => ["concede_at_most_one", "win", "avoid_defeat", "score_one"].includes(x.rule));
+    const decision = evaluated && log.slice(0, log.indexOf(evaluated)).reverse().find(x => x.phase === "decision" && x.eventId === evaluated.eventId && past.some(m => m.id === x.matchId));
+    const before = decision && past.find(m => m.id === decision.matchId);
+    let title, reaction, fan, question, memory = "";
+    if (evaluated && before) {
+      const passed = evaluated.phase === "followup";
+      const criterion = {concede_at_most_one:"limite de um gol sofrido",win:"vitória",avoid_defeat:"evitar derrota",score_one:"marcar pelo menos um gol"}[evaluated.rule];
+      title = club + " enfrenta " + rival + ": " + (passed ? "meta atingida" : "meta em aberto");
+      memory = "A decisão narrativa da R" + before.round + " volta à pauta: " + criterion + ". " + (passed ? "O placar cumpre o critério." : "O placar não cumpre o critério.") + " Referência: " + reference(before) + ".";
+      reaction = passed ? "A meta cumprida dá assunto à arquibancada" : "A cobrança volta à pauta";
+      fan = passed ? "Na reação fictícia, o resultado reforça a confiança na decisão anterior, sem provar que ela causou o placar." : "Na reação fictícia, a torcida pede uma explicação sobre a meta que ficou em aberto, sem atribuir culpa individual.";
+      question = "Na R" + before.round + ", a pauta era " + criterion + ". Contra " + rival + ", o critério " + (passed ? "foi cumprido; como manter essa direção?" : "não foi cumprido; o que muda na próxima preparação?");
+    } else if (olderRival) {
+      title = "Reencontro com " + rival + ": " + (current === "V" ? "vitória" : current === "E" ? "empate" : "derrota") + " " + where;
+      memory = "A imprensa fictícia recupera o confronto disponível: " + reference(olderRival) + ".";
+      reaction = "O reencontro rende comparações";
+      fan = "Na arquibancada fictícia, o placar anterior serve de referência, sem presumir que as equipes jogaram da mesma forma.";
+      question = "Comparando o placar da R" + olderRival.round + " com este reencontro com " + rival + ", qual é a sua leitura do momento?";
+    } else if (last.length === 3 && new Set(trend).size === 1) {
+      last.forEach(reference);
+      const label = {V:"vitórias",E:"empates",D:"derrotas"}[current];
+      title = club + " diante de " + rival + ": três " + label + " nos registros disponíveis";
+      memory = "Resultados observados: " + last.map(result).join("; ") + ". Não comprova rodadas intermediárias ausentes.";
+      reaction = current === "V" ? "Confiança em alta na conversa fictícia" : current === "E" ? "O debate é transformar pontos em vitórias" : "A sequência registrada aumenta a cobrança fictícia";
+      fan = current === "V" ? "A torcida fictícia valoriza os três resultados positivos." : current === "E" ? "A torcida fictícia debate como transformar empates em vitórias." : "A torcida fictícia pede uma resposta coletiva, sem inventar protestos.";
+      question = "Os três resultados disponíveis são " + label + ". Após enfrentar " + rival + ", qual será a prioridade?";
+    } else if (previous && outcome(previous) !== current) {
+      memory = "A leitura editorial compara com " + reference(previous) + ".";
+      title = club + (current === "V" ? " vence " + where : current === "D" ? " perde " + where + " após outro resultado" : " soma um empate " + where) + " diante de " + rival;
+      reaction = current === "V" ? "Alívio após a mudança de resultado" : current === "D" ? "Uma reação cautelosa após a mudança de resultado" : "A arquibancada debate o novo ponto";
+      fan = "Na cena fictícia, a diferença entre os dois placares alimenta a conversa sobre regularidade.";
+      question = "Depois de " + (outcome(previous) === "V" ? "vencer" : outcome(previous) === "D" ? "perder" : "empatar") + " na R" + previous.round + ", o resultado diante de " + rival + " foi diferente. Como buscar regularidade?";
+    } else {
+      title = club + (current === "V" ? " supera " : current === "E" ? " empata com " : " cai diante de ") + rival + " " + where;
+      reaction = current === "V" ? "Vitória alimenta expectativas" : current === "E" ? "O ponto da rodada divide opiniões" : "O placar traz novas cobranças";
+      fan = current === "V" ? "Na cena fictícia, a torcida valoriza o resultado e espera continuidade." : current === "E" ? "Na cena fictícia, a torcida debate o valor do ponto e a busca pela vitória." : "Na cena fictícia, a torcida cobra uma resposta no próximo compromisso.";
+      question = current === "V" ? "O que pretende preservar após vencer " + rival + " " + where + "?" : current === "E" ? "Que prioridade leva do empate com " + rival + " para o próximo compromisso?" : "Após a derrota diante de " + rival + ", o que precisa ser revisto?";
+    }
+    if (last.length === 3 && new Set(trend).size !== 1) {
+      last.forEach(reference);
+      const points = last.reduce((total,m) => total + (outcome(m)==="V"?3:outcome(m)==="E"?1:0),0);
+      memory += " Recorte dos três resultados disponíveis (R" + last[0].round + "–R" + match.round + "): " + points + " de 9 pontos possíveis; não é a classificação.";
+    }
+    if (previous && responses.includes(previous.id)) {
+      memory += " Há uma coletiva fictícia registrada na R" + previous.round + ", disponível no histórico narrativo.";
+      refs.add(previous.source);
+    }
+    return {title, reaction, question, context: memory.trim(), text: result(match) + " (prévia não aplicada). " + memory.trim(), fan: fan + " " + memory.trim(), source_refs:[...refs].filter(Boolean)};
+  }
+  const api = Object.freeze({escape, chronology, cover, editorial});
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.MLUMatchday = api;
 })(globalThis);

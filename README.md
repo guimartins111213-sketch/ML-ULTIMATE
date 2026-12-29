@@ -43,3 +43,12 @@ A Central exibe a última prévia com captura, reúne as reações na categoria 
 - A demonstração hospedada continua na versão publicada anteriormente.
 
 Próxima prioridade: melhorar a variedade e a continuidade das manchetes e reações a partir do histórico de resultados e da meta narrativa, mantendo o contrato editorial determinístico e a opção de uma chamada local ao Qwen por partida.
+
+### Ciclo editorial — contexto e continuidade
+
+- Projeção determinística compartilhada em `web/matchday.js`: manchetes, torcida e uma pergunta por partida usam placar, adversário, mando, recorte de resultados disponíveis, reencontro conhecido e avaliação das metas realmente registradas. O histórico narrativo pode lembrar uma coletiva anterior; não atribui falas fictícias a pessoas reais. Sem expectativa canônica, não pressupõe favoritismo ou posição futura.
+- Central/Imprensa/Histórico recebem a mesma identidade editorial por partida; a coletiva pendente aparece na linha do tempo e é substituída pela declaração publicada. Seleções Qwen aceitas continuam disponíveis como enfoque separado, sem alterações no contrato, nos registros ou no limite de chamadas. Conteúdo local aparece mesmo se o editorial do modelo estiver pendente.
+- O atualizador reconhece também a origem `214531f`. Testes: `node mlu_central_fluxo/tests/test_editorial_context.cjs`, HTTP de continuidade, frontend e atualização incremental em cópia descartável. Sem acesso à carreira oficial, sem OCR/Ollama. A demonstração publicada não foi alterada.
+- Limites: perguntas antigas que não gravavam seu texto exato continuam com a resposta intacta; a pauta atual é explicitamente identificada. Validação visual real e Windows pendentes.
+
+Próxima prioridade: ampliar os acontecimentos e seus efeitos narrativos a partir dos compromissos registrados, com revisão visual do Hub no celular.
