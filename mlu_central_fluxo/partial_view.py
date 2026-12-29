@@ -57,12 +57,12 @@ def clean_match(row, threshold=.85):
                and confidence(a.get("confidence")) and a["confidence"]>=threshold
                and "non_latin_noise" not in a.get("normalization",[]) for a in row.get("attempts",[]))
 
-def value_is_valid(kind,v):
+def value_is_valid(kind,v,field=None):
     if v is None: return False
     if kind in ("int","rank","points","percent","signed","shirt"):
         return type(v) is int and ((-999<=v<=999) if kind=="signed" else (1<=v<=20) if kind=="rank" else (0<=v<=100) if kind=="percent" else (0<=v<=999))
     if kind=="rating": return type(v) in (int,float) and math.isfinite(v) and 0<=v<=10
-    if kind=="pair": return isinstance(v,list) and len(v)==2 and all(type(x) is int and 0<=x<=999 for x in v) and v[1]<=v[0]
+    if kind=="pair": return isinstance(v,list) and len(v)==2 and all(type(x) is int and 0<=x<=999 for x in v) and (field == "fouls" or v[1]<=v[0])
     if kind=="form": return isinstance(v,str) and bool(re.fullmatch("[VED]{5}",v))
     if kind=="venue": return v in ("home","away")
     if kind=="date":
@@ -115,7 +115,7 @@ def project(report, actual_prints, pins, report_sha, expected=None, *, allow_ful
             require(isinstance(r,dict) and isinstance(r.get("k"),str) and re.fullmatch(r"[a-zA-Z0-9_.]+",r["k"]) and len(r["k"])<=80 and isinstance(r.get("label"),str) and isinstance(r.get("kind"),str) and "raw" in r and "normalized" in r and isinstance(r.get("attempts"),list),"Campo OCR inválido.")
             id=s+":"+r["k"];require(id not in rows,"Campo OCR repetido.")
             recovered=recovered_value(r); original=r["normalized"]
-            valid=value_is_valid(r["kind"],original)
+            valid=value_is_valid(r["kind"],original,r["k"].rsplit(".",1)[-1])
             effective=recovered if recovered is not None else original if valid and not r.get("conflict") else None
             conf=r.get("confidence")
             # Low confidence is review only when significant. Syntax/semantic conflicts always explicit.
@@ -127,7 +127,7 @@ def project(report, actual_prints, pins, report_sha, expected=None, *, allow_ful
                "reason":str(r.get("reason","")),"role":s}
             options=[]
             for candidate in [original,*[a.get("normalized") for a in r["attempts"] if isinstance(a,dict)],recovered]:
-                if value_is_valid(r["kind"],candidate) and candidate not in options:options.append(candidate)
+                if value_is_valid(r["kind"],candidate,r["k"].rsplit(".",1)[-1]) and candidate not in options:options.append(candidate)
             f["options"]=options
             f["numeric_recrops"]=r.get("numeric_recrops")
             rows[id]=f;section["fields"].append(f)
@@ -185,8 +185,13 @@ def project(report, actual_prints, pins, report_sha, expected=None, *, allow_ful
         audit_candidates=NR.independent_audit(independent_audit,actual_prints,*primary)
         for f in rows.values():
             if f["level"]!="review" or not NR.eligible(f["role"],f["key"],f["kind"]):continue
-            extra=NR.from_recrops(f.get("numeric_recrops"),f["kind"],f["id"].rsplit(".",1)[-1]) or audit_candidates.get(f["id"])
-            if not extra or not value_is_valid(f["kind"],extra["value"]) or not NR.consistent_existing(f,extra["value"]):continue
+            recrop=NR.from_recrops(f.get("numeric_recrops"),f["kind"],f["id"].rsplit(".",1)[-1])
+            audit=audit_candidates.get(f["id"])
+            if recrop and audit and recrop["value"] != audit["value"]:
+                f["reason"]="Recorte e auditoria divergem. Confira a captura."
+                continue
+            extra=recrop or audit
+            if not extra or not value_is_valid(f["kind"],extra["value"],f["key"].rsplit(".",1)[-1]) or not NR.consistent_existing(f,extra["value"]):continue
             f.update(value=extra["value"],level="recovered",reason="Evidência numérica complementar; não canônica.",recovery=extra)
             if extra["value"] not in f["options"]:f["options"].append(extra["value"])
     mvp=None;marker=val(STEMS[4],"mvp")

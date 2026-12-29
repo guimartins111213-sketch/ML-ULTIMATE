@@ -16,6 +16,8 @@ class Numeric(unittest.TestCase):
         self.assertEqual([v["06_classificacao:away."+k]["value"] for k in N.TABLE_KEYS],[28,15,8,4,3,21,13,8])
         self.assertEqual(N.independent_audit(AUDIT,{},"Botafogo","Internacional"),{})
     def test_independent_foul_and_offside_counts(self):
+        self.assertTrue(partial_view.value_is_valid("pair",[0,2],"fouls"))
+        self.assertFalse(partial_view.value_is_valid("pair",[0,2],"shots"))
         attempts=[{"variant":v,"confidence":.99,"box":[1,2,3,4],"raw":"0 (2)"} for v in ("wide_gray","wide_binary")]
         self.assertEqual(N.from_recrops(attempts,"pair","fouls")["value"],[0,2])
         self.assertIsNone(N.from_recrops(attempts,"pair","shots"))
@@ -50,6 +52,12 @@ class Numeric(unittest.TestCase):
             self.assertEqual(after["score"],before["score"]);self.assertEqual(after["report_sha256"],sha)
             self.assertEqual(after["missing_fields"]["goals"],None)
             self.assertEqual(after["standings"][1]["gd"],8)
+            corners=next(row for row in d["screens"]["04_estatisticas"]["rows"] if row["k"]=="home.corners")
+            corners["numeric_recrops"]=[{"variant":v,"confidence":.99,"box":[1,2,3,4],"raw":"3"} for v in ("wide_gray","wide_binary")]
+            conflicting=partial_view.project(r,h,C.REMOTE_PINS,sha,independent_audit=AUDIT)
+            pending=next(f for f in conflicting["review_fields"] if f["id"]=="04_estatisticas:home.corners")
+            self.assertIn("divergem",pending["reason"])
+            self.assertEqual(conflicting["score"],after["score"])
 class ReplayAndEditorial(unittest.TestCase):
     def setUp(self):
         self.view,raw=base_view()
