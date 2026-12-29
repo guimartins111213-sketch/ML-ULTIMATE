@@ -1,0 +1,22 @@
+"use strict";
+const A=require("node:assert/strict"),vm=require("node:vm"),fs=require("node:fs"),path=require("node:path"),base=path.resolve(__dirname,".."),url=process.argv[2];
+const input=JSON.parse(fs.readFileSync(0,"utf8"));
+const els=new Map(),handlers={},location={hash:"#importacoes"};
+const el=k=>{if(!els.has(k))els.set(k,{style:{},dataset:{},innerHTML:"",textContent:"",disabled:false,open:false,focus(){},setAttribute(){},removeAttribute(){},addEventListener(n,f){handlers[n]=f}});return els.get(k)};
+const document={querySelector:el,querySelectorAll:()=>[],addEventListener(k,f){handlers[k]=f}};
+const window={scrollTo(){},addEventListener(k,f){handlers[k]=f},get localStorage(){throw Error("Teste: storage indisponível")}};
+const ctx=vm.createContext({document,window,location,console,Blob,TextEncoder,Uint8Array,DataView,fetch:(p,o={})=>fetch(url+p,{...o,headers:{...o.headers,...(o.method?{Origin:url}:{})}})});
+const run=s=>vm.runInContext(s,ctx);
+for(const name of ["storylets.js","narrative_memory.js","app.js"])run(fs.readFileSync(path.join(base,"web",name),"utf8"));
+const wait=async f=>{for(let i=0;i<300;i++){if(f())return;await new Promise(r=>setTimeout(r,15))}throw Error("Timeout: "+el("#view").innerHTML.slice(0,300))};
+(async()=>{
+ await wait(()=>run("route==='importacoes'&&!!data"));
+ A.ok(el("#view").innerHTML.includes("Guardar e processar fila"));
+ el("#capture-01_central").files=[new Blob([Buffer.from(input,"base64")],{type:"image/png"})];
+ await run("saveCaptures(false)");
+ A.ok(el("#view").innerHTML.includes("Lote 001"));A.ok(el("#intake-notice").textContent.includes("guardadas"));
+ const s=await(await fetch(url+"/api/career")).json();
+ A.equal(s.flow.continuous.batches[0].files.length,1);A.equal(s.flow.continuous.matches.length,0);
+ A.equal(s.integrity.revision,4);A.equal(s.integrity.applied_matches,2);
+ console.log("UI_IMPORTACAO_OK | Blob binário + HTTP real + fila local, DOM mínimo");
+})().catch(e=>{console.error(e);process.exitCode=1});

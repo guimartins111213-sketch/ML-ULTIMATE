@@ -1,0 +1,2 @@
+# Os hashes do manifesto são byte a byte. Não converter finais de linha.
+* -text

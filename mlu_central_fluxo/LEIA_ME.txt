@@ -1,0 +1,104 @@
+MLU STUDIO | CARREIRA CONTÍNUA — FLUXO
+Instalação (não substitui a Central anterior):
+1. Encerre a Central anterior (Ctrl+C na janela do servidor).
+2. Extraia a pasta mlu_central_fluxo na raiz MLU_LAB_ETAPA_3_2_OCR.
+3. Execute ABRIR_CENTRAL.cmd. Ele faz a verificação automaticamente.
+   Endereço: http://127.0.0.1:8769/ (mantenha a porta).
+4. O diário anterior (mlu_sandbox_narrativa/diario_c_v2.json) continua
+   com o mesmo formato. Não copie nem apague o diário, a R16 ou relatórios.
+   Depois de importar novas evidências, use somente a versão nova para ler
+   o diário ampliado. A Central anterior permanece instalada.
+
+USO NORMAL (sem necessidade de jogar para testar)
+- Jogue naturalmente. Guarde as capturas disponíveis de cada partida real.
+  Três telas essenciais: Central pré-jogo, estatísticas finais e notas/MVP.
+  Opcionais: escalação, plano tático, classificação. Se faltar alguma tela,
+  não refaça partida nem invente imagem. Você pode guardar o lote incompleto.
+- Central > Carreira contínua > Importar / acompanhar. Selecione arquivos
+  nos campos correspondentes. Não precisa renomear nem abrir o CMD.
+- Guardar capturas: preserva um lote no disco, sem executar OCR.
+  Guardar e processar fila: preserva e inicia a fila local, se estiver pronta.
+  Processar fila: processa os lotes prontos, pela ordem das partidas.
+  Use "Completar lote" para acrescentar telas que ainda não haviam sido
+  guardadas. Não selecione novamente as capturas existentes.
+- Se quiser guardar várias partidas antigas, use um lote por partida,
+  na ordem cronológica em que você as disputou. A rodada é lida da evidência,
+  inclusive quando o PES adia jogos. Um lote pendente não impede guardar
+  capturas posteriores. Não misture prints de partidas diferentes.
+- A fila para quando faltar evidência essencial, houver divergência crítica
+  ou erro no OCR. F5 não executa OCR e não repete lotes.
+- Quando houver revisão visual, abra cada captura e confirme somente os
+  campos críticos solicitados. Se não estiverem visíveis, não confirme.
+  Os demais campos sem leitura continuam nulos; o relatório original
+  não é modificado. Uma conferência é um registro separado, vinculado
+  aos hashes originais. Capturas/diagnósticos aceitos não são substituídos.
+- Em seguida, confira a prévia em Central, Histórico e Imprensa. Bastidores
+  avalia a meta escolhida com o placar da próxima partida: para a meta
+  defensiva, 0 ou 1 gol sofrido encerra, 2 ou mais reabre. Coletivas e
+  consequências são ficção de sandbox. O diário opt-in já ativo mantém
+  decisões e respostas e acrescenta as referências às novas prévias.
+- O CMD IMPORTAR_PARTIDA.cmd permanece disponível como alternativa de
+  laboratório; --queue processa a fila e --retry é explícito, apenas para
+  diagnóstico pendente. Nenhum retry automático.
+
+PROTEÇÃO
+Revisão 4, 2 jogos aplicados; R15 em revisão; R16 e posteriores em prévia.
+0 gravações oficiais; 0 Ollama nesta entrega; OCR somente sob solicitação.
+Não é a atualização definitiva do estado oficial. Imagens, relatórios e
+  logs ficam em mlu_carreira_sandbox; escolhas no diário narrativo opt-in.
+O OCR congelado continua sendo executado em cópias temporárias das fontes
+  protegidas, com checagem antes/depois. Não é isolamento de SO.
+Sem novas dependências. O servidor aceita upload apenas da origem local.
+Limites: 16 MB por captura, 6 por lote, 64 lotes; datas estritamente
+  posteriores na mesma temporada. Lotes com mesma data, temporada nova
+  ou falta definitiva de tela essencial permanecem pendentes nesta versão,
+  sem inventar informação e sem impedir que você jogue.
+Se uma evidência já aceita for alterada, a memória vinculada é suspensa;
+  restabeleça os originais. Não apague nem reinicie sua carreira.
+
+VALIDAÇÃO DE DESENVOLVIMENTO
+Testes automatizados executados em diretório temporário, com capturas
+  artificiais claramente marcadas como teste; diário real somente copiado
+  para testar a integração e nunca alterado. Nenhuma fixture fictícia é
+  instalada como partida. O OCR real no PC e a interação em navegador
+  real aguardam o uso normal: HTTP + JavaScript em DOM mínimo foram testados.
+  Não há necessidade de disparar uma simulação no PES.
+
+BASE ÚNICA — atualização no mesmo mlu_central_fluxo
+- Não há nova pasta de aplicativo. O atualizador confere o manifesto antigo,
+  preserva os arquivos protegidos e mantém um único backup de rollback.
+- R16: leitura independente vinculada aos SHA-256 de suas quatro capturas.
+  Recupera só números complementares efetivamente lidos e não contraditos.
+  O relatório real, o hash de referência do diário e campos ausentes
+  permanecem intactos. A recuperação não muda placar, identidade ou MVP.
+- Novos OCRs: duas leituras complementares direcionadas por campo numérico
+  ainda ambíguo; limite de 64 leituras extras, exigindo concordância e
+  confiança >= 0,88. Divergências persistem como revisão. Sem novo modelo.
+- Bastidores: validação no servidor com o MESMO motor JS da interface,
+  via Node.js já instalado no PC. Diário inválido é recusado antes de gravar.
+  O estado oficial continua congelado. Nenhuma aplicação ao motor oficial.
+- Qwen3:8b: desativado por padrão. EDITORIAL_QWEN.cmd apenas imprime o
+  contrato (0 chamadas). EDITORIAL_QWEN.cmd --executar é opt-in explícito
+  para a última prévia coerente; requer Ollama já disponível em localhost.
+  Uma tentativa persistida por match_id, inclusive falha/timeout. O modelo
+  escolhe IDs de pautas, não texto livre, placares ou mudanças de estado.
+  A pauta aceita aparece na Imprensa e no Histórico narrativo após atualizar.
+  O contrato MLU_MatchNarrative_v1 e componentes congelados permanecem intactos.
+- Qualidade: teste de OCR real Tesseract independente na R16; os candidatos
+  são comparados aos prints. O relatório RapidOCR original do PC não está
+  neste ambiente, portanto a redução real de nulls do relatório será
+  observável na Central local; o teste de projeção simula campos ausentes.
+  Recortes RapidOCR e modelo Qwen reais não foram executados neste ambiente.
+
+CICLO EDITORIAL — continuidade por partida
+- A aba Importar / acompanhar oferece a opção Qwen3:8b, desligada inicialmente.
+- Uma prévia coerente posterior à R16 dispara o editorial somente durante
+  processamento explícito. A confirmação visual pode concluir o editorial.
+- O modelo recebe o placar observado e escolhe IDs de pauta, tom e reação.
+  Falha, timeout ou resposta fora do contrato deixam fallback determinístico.
+  O marcador durável por partida evita novas chamadas inclusive após F5.
+- O resumo acumula só prévias posteriores à R16, não altera classificação,
+  expectativa pré-jogo ou indicadores oficiais. A meta é avaliada pelo
+  motor narrativo com o próximo resultado em ordem cronológica.
+- Os testes de contrato usam transporte simulado; Ollama real permanece
+  pendente de validação no PC. Sem chamadas durante a atualização.

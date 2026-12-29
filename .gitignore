@@ -1,0 +1,23 @@
+# Dados locais, mesmo em repositório privado
+**/__pycache__/
+**/.venv/
+**/node_modules/
+**/data/
+**/evidencias/
+**/*.ttf
+**/*.webp
+**/*.png
+**/*.jpg
+**/*.jpeg
+**/*.zip
+**/*.log
+**/*.tmp
+**/.*rollback*
+**/*.lock
+**/career_state.json
+**/diario*.json
+**/reports/
+**/backups*/
+**/mlu_carreira_sandbox/
+**/mlu_sandbox_narrativa/
+**/.env*

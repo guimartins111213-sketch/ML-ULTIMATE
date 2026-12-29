@@ -1,5 +1,25 @@
 # ML-ULTIMATE
 
-Base de desenvolvimento do aplicativo auxiliar de carreira. O repositório guarda código versionado; dados de carreira, capturas, diários, modelos locais e credenciais ficam fora do Git.
+Base única de desenvolvimento do aplicativo complementar de carreira. Esta versão conserva o motor oficial congelado e integra importação de prévias, bastidores, metas, coletiva, imprensa e histórico narrativo com editorial opcional Qwen3:8b.
 
-A migração do código e a validação de integração serão realizadas separadamente, sem modificar o estado oficial da carreira.
+## Estrutura
+
+- `mlu_central_fluxo/`: código, frontend, contratos e testes.
+- `tools/atualizar_lab.py`: atualiza uma instalação CARREIRA_BASE já verificada (mesma pasta; backup e rollback).
+- `tools/manifest_base.json`: manifesto de origem, apenas hashes.
+
+O Git não contém as capturas, diário, save, OCR real, dados de referência nem fontes binárias. Uma cópia Git isolada não é uma carreira jogável: use a instalação existente. Não copie os arquivos manualmente por cima do laboratório.
+
+## Testes sem PC ou Ollama
+
+```
+python -B mlu_central_fluxo/tests/test_career_cycle.py -v
+```
+
+Os testes de regressão completos exigem os arquivos locais já existentes da base anterior. Rodá-los em cópia temporária de desenvolvimento, nunca na carreira oficial. O manifesto mantém os hashes exatos desses arquivos e recusa dados divergentes.
+
+## Instalação (quando estiver disponível o Windows)
+
+Fechar a Central. Na cópia Git, executar `py -3 tools/atualizar_lab.py "CAMINHO_DA_RAIZ_DO_LAB"`. O atualizador recusa versões desconhecidas, verifica a projeção antes/depois e preserva os dados. Não executa OCR ou Ollama. Rollback: mesmo comando com `--rollback`. O backup deste ciclo fica em `mlu_central_fluxo/.ciclo_rollback.json`, separado de backups anteriores.
+
+O novo ciclo ainda é sandbox; não aplica partidas ao motor nem altera os indicadores oficiais.
