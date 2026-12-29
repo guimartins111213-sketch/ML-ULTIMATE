@@ -185,7 +185,7 @@ def project(report, actual_prints, pins, report_sha, expected=None, *, allow_ful
         audit_candidates=NR.independent_audit(independent_audit,actual_prints,*primary)
         for f in rows.values():
             if f["level"]!="review" or not NR.eligible(f["role"],f["key"],f["kind"]):continue
-            extra=NR.from_recrops(f.get("numeric_recrops"),f["kind"]) or audit_candidates.get(f["id"])
+            extra=NR.from_recrops(f.get("numeric_recrops"),f["kind"],f["id"].rsplit(".",1)[-1]) or audit_candidates.get(f["id"])
             if not extra or not value_is_valid(f["kind"],extra["value"]) or not NR.consistent_existing(f,extra["value"]):continue
             f.update(value=extra["value"],level="recovered",reason="Evidência numérica complementar; não canônica.",recovery=extra)
             if extra["value"] not in f["options"]:f["options"].append(extra["value"])

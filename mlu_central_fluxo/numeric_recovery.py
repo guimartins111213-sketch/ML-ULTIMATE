@@ -4,12 +4,12 @@ import re, math
 STAT_KEYS=("possession","shots","fouls","corners","free_kicks","passes","crosses","interceptions","tackles","saves")
 STAT_KINDS=("percent","pair","pair","int","int","pair","int","int","int","int")
 TABLE_KEYS=("points","played","w","d","l","gf","ga","gd")
-def parse(kind,raw):
+def parse(kind,raw,field=None):
     if not isinstance(raw,str):return None
     s=re.sub(r'\s+','',raw)
     if kind=="pair":
         m=re.fullmatch(r"([0-9]{1,3})\(([0-9]{1,3})\)",s)
-        if m and int(m[2])<=int(m[1]):return [int(m[1]),int(m[2])]
+        if m and (field == "fouls" or int(m[2]) <= int(m[1])):return [int(m[1]),int(m[2])]
     elif kind in ("int","percent","signed"):
         m=re.fullmatch(r"([0-9]{1,3})%?",s) if kind=="percent" else re.fullmatch(r"([+-]?[0-9]{1,3})" if kind=="signed" else r"([0-9]{1,3})",s)
         if m:
@@ -39,7 +39,7 @@ def independent_audit(audit,hashes,home,away):
         if r.get("exit_code")!=0:continue
         lines=[l for l in r.get("raw","").splitlines() if l.strip()]
         if len(lines)!=10:continue
-        nums=[parse(k,l) for k,l in zip(STAT_KINDS,lines)]
+        nums=[parse(kind,line,field) for field,kind,line in zip(STAT_KEYS,STAT_KINDS,lines)]
         if any(v is None for v in nums):continue
         for field,kind,line,v in zip(STAT_KEYS,STAT_KINDS,lines,nums):
             out["04_estatisticas:"+side+"."+field]={"value":v,"raw":line,"box":r["box"],"source":"Tesseract independente (coluna integral)"}
@@ -62,14 +62,14 @@ def independent_audit(audit,hashes,home,away):
             for k,v in zip(TABLE_KEYS,vals):out["06_classificacao:"+side+"."+k]={"value":v,"raw":r["raw"],"box":r["box"],"source":"Tesseract independente (linha identificada)"}
     return out
 
-def from_recrops(r,kind):
+def from_recrops(r,kind,field=None):
     if not isinstance(r,list) or len(r)!=2:return None
     if {x.get("variant") for x in r if isinstance(x,dict)}!={"wide_gray","wide_binary"}:return None
     vals=[]
     for a in r:
-        c=a.get("confidence");v=parse(kind,a.get("raw"))
+        c=a.get("confidence");v=parse(kind,a.get("raw"),field)
         box=a.get("box")
         if type(c) not in (float,int) or not math.isfinite(c) or not .88<=c<=1 or v is None or not isinstance(box,list) or len(box)!=4 or any(type(x) is not int for x in box) or not (0<=box[0]<box[2]<=1920 and 0<=box[1]<box[3]<=1080):return None
         vals.append(v)
-    if vals[0]!=vals[1]:return None
+    if r[0]["box"] != r[1]["box"] or vals[0] != vals[1]:return None
     return {"value":vals[0],"raw":[a["raw"] for a in r],"box":r[0]["box"],"source":"RapidOCR · dois recortes concordantes","attempts":r}

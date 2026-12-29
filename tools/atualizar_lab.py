@@ -71,6 +71,11 @@ def main():
     except FileExistsError:raise ValueError("Atualização em andamento ou interrompida. Não abra a Central até verificar.")
     os.close(fd)
     def undo(saved):
+        original_manifest = base64.b64decode(saved["MANIFEST.json"], validate=True)
+        require(json.loads(original_manifest) == old, "Manifesto de backup incompatível.")
+        for name in patch.keys() & old["files"].keys():
+            data = base64.b64decode(saved[name], validate=True)
+            require(sha(data) == old["files"][name], "Backup inválido: " + name)
         for k in patch:
             f=target/k
             if k in old["files"]:

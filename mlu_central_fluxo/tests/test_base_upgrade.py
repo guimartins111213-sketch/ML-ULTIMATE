@@ -15,6 +15,13 @@ class Numeric(unittest.TestCase):
             self.assertEqual([v["04_estatisticas:"+s+"."+k]["value"] for k in N.STAT_KEYS],expected)
         self.assertEqual([v["06_classificacao:away."+k]["value"] for k in N.TABLE_KEYS],[28,15,8,4,3,21,13,8])
         self.assertEqual(N.independent_audit(AUDIT,{},"Botafogo","Internacional"),{})
+    def test_independent_foul_and_offside_counts(self):
+        attempts=[{"variant":v,"confidence":.99,"box":[1,2,3,4],"raw":"0 (2)"} for v in ("wide_gray","wide_binary")]
+        self.assertEqual(N.from_recrops(attempts,"pair","fouls")["value"],[0,2])
+        self.assertIsNone(N.from_recrops(attempts,"pair","shots"))
+        attempts[1]["box"]=[2,3,4,5]
+        self.assertIsNone(N.from_recrops(attempts,"pair","fouls"))
+
     def test_recrop_guard(self):
         a=[{"variant":x,"raw":"0","confidence":.94,"box":[1,2,3,4]} for x in ("wide_gray","wide_binary")]
         self.assertEqual(N.from_recrops(a,"int")["value"],0)
