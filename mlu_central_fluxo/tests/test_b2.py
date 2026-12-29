@@ -141,7 +141,7 @@ class LocalHTTP(unittest.TestCase):
         code,b,h=self.req("GET","/api/career")
         self.assertEqual(code,200);self.assertFalse(json.loads(b)["integrity"]["state_write_enabled"])
         self.assertIn("default-src 'none'",h["Content-Security-Policy"])
-        for url in ["/","/app.css","/app.js","/storylets.js","/narrative_memory.js","/fonts/Inter_400Regular.ttf","/evidencias/central.webp"]:self.assertEqual(self.req("GET",url)[0],200)
+        for url in ["/","/app.css","/app.js","/matchday.js","/matchday.css","/storylets.js","/narrative_memory.js","/fonts/Inter_400Regular.ttf","/evidencias/central.webp"]:self.assertEqual(self.req("GET",url)[0],200)
     def test_block_writes(self):
         before=hash_tree(ROOT)
         for m in ["POST","PUT","PATCH","DELETE","OPTIONS"]:self.assertEqual(self.req(m,"/api/career")[0],405)

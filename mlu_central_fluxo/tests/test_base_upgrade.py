@@ -24,6 +24,13 @@ class Numeric(unittest.TestCase):
         attempts[1]["box"]=[2,3,4,5]
         self.assertIsNone(N.from_recrops(attempts,"pair","fouls"))
 
+    def test_adjacent_numbers_and_namesakes(self):
+        self.assertIsNone(N.parse("int","1 1"))
+        self.assertEqual(N.parse("signed","− 4"),-4)
+        audit={"files":{"screen":"pinned"},"regions":{"06_classificacao":{
+            "row":{"exit_code":0,"raw":"12 BOTAFOGO-SP 19 16 6 1 9 15 18 -3","box":[0,0,20,20]}}}}
+        self.assertEqual(N.independent_audit(audit,audit["files"],"Botafogo","Internacional"),{})
+
     def test_recrop_guard(self):
         a=[{"variant":x,"raw":"0","confidence":.94,"box":[1,2,3,4]} for x in ("wide_gray","wide_binary")]
         self.assertEqual(N.from_recrops(a,"int")["value"],0)

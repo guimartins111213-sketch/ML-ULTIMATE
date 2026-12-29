@@ -235,7 +235,15 @@ function r16ResponseItem(){
 const continuous=()=>data?.flow?.continuous||{matches:[],batches:[],next_batch:"001",status:"awaiting"};
 const laterMatches=()=>continuous().matches;
 const editorialCycle=()=>data?.editorial?.cycle||{matches:[],items:[],questions:{},summary:{games:0},pending:0,attempts:0,audit:{}};
-const cycleItems=()=>editorialCycle().items.slice().reverse();
+function cycleItems(){
+ const items=editorialCycle().items.slice().reverse(),m=r16Match();
+ if(m&&!items.some(x=>x.match_id===m.id&&x.class==="editorial_reaction")){
+   const title=m.gf===m.ga?"Um ponto e uma pergunta na arquibancada":m.gf>m.ga?"Apoio para a próxima rodada":"Cobrança após o resultado";
+   const body=m.gf===m.ga?"Na arquibancada fictícia, o empate divide a conversa entre valorizar o ponto e querer uma vitória no próximo jogo.":m.gf>m.ga?"Na cena fictícia, o torcedor espera ver a equipe repetir o resultado.":"Na cena fictícia, o torcedor pede uma resposta coletiva no próximo compromisso.";
+   items.push({id:"editorial_reaction:"+m.id,match_id:m.id,date:m.date,class:"editorial_reaction",title,text:body,origin:"fiction",source_refs:[m.source],editorial_source:"deterministic",editorial_status:"deterministic"});
+ }
+ return items;
+}
 const cycleLabels={pending:"EDITORIAL PENDENTE",accepted:"QWEN CONFIRMADO",rejected:"FALLBACK · SEM RETRY",attempted:"TENTATIVA REGISTRADA · FALLBACK",deterministic:"DETERMINÍSTICO",blocked:"REGISTRO BLOQUEADO"};
 const cycleMode=item=>item.editorial_source==="deterministic"?"LOCAL · FICÇÃO":"QWEN · FICÇÃO";
 function cycleNewsCard(item){
@@ -590,7 +598,10 @@ function officialIndicators(){
 }
 function mainView(){
  const r=data.factual.pending_match,n=data.factual.next_match,s=r.standings,f=data.editorial.items[0],q=data.editorial.items[1],p=partial();
- return continuousPanel()+targetCard()+'<div class="two-col hero-grid">'+
+ const latest=laterMatches().at(-1), match=latest?storyFor(latest):r16Match();
+ const image=latest?"/carreira-evidencias/"+latest.batch+"/04_estatisticas":"/r16-evidencias/04_estatisticas";
+ const cover=globalThis.MLUMatchday?.cover(match,"Última partida · prévia OCR",image,latest?"#"+batchRoute(latest):"#partidas/r16")||"";
+ return cover+continuousPanel()+targetCard()+'<div class="two-col hero-grid">'+
  '<section class="panel result-hero" aria-label="Resultado da R15 em revisão"><div class="hero-top"><span class="match-label">RODADA '+r.round+' / FIM DE JOGO</span>'+badge("EM REVISÃO","pending neutral")+'</div><h2>Inter empata em casa</h2><div class="score numeric" aria-label="Placar '+text(score(r))+'">'+text(score(r))+'</div><div class="match-teams">'+text(r.home)+' × '+text(r.away)+'</div><div class="match-date">'+date(r.date)+'  •  resultado confirmado pelos prints</div><div class="hero-foot">'+link("Revisar partida","partidas/r15")+'<span class="mvp-inline">MVP &nbsp; '+text(r.mvp.name)+' &nbsp; '+num(r.mvp.rating,1)+'</span></div></section>'+
  (p?r16Hero(p,true):'<section class="panel next-hero" aria-label="Próximo jogo"><div class="panel-title"><h2>Próximo jogo</h2>'+badge("FORA DE CASA","away")+'</div><div class="next-name">'+text(n.home)+'</div><div class="next-opponent">× '+text(n.away)+'</div><p class="next-time">'+date(n.date)+'  •  '+text(n.time.replace(":00","h"))+'  •  Rodada '+n.round+'</p><p class="next-note">Agenda R15; confirmar na Central da R16.</p>'+link("Ver pré-jogo","partidas")+'</section>')+'</div>'+
  (p&&p.identity_ok&&p.standings[1].position!==null&&p.standings[1].points!==null?
@@ -598,6 +609,7 @@ function mainView(){
  '<section class="panel kpis" aria-label="Classificação no save da R15">'+[["CLASSIFICAÇÃO NO SAVE · R15",s.position+"º"],["PONTOS NO SAVE",s.points],["JOGOS NO SAVE",s.played],["SALDO DE GOLS","+"+s.gd]].map(x=>'<div class="kpi"><small>'+x[0]+'</small><strong>'+x[1]+'</strong></div>').join("")+'</section>')+journey()+
  '<div class="two-col"><div class="stack"><div><h2 class="section-title">O que acontece no clube</h2><p class="section-subtitle">Fatos, análise e narrativa identificados pela origem.</p></div>'+
  cycleItems().filter(x=>x.class==="qwen_editorial").slice(0,1).map(cycleNewsCard).join("")+
+ cycleItems().filter(x=>x.class==="editorial_reaction").slice(0,1).map(cycleNewsCard).join("")+
  (laterMatches().length?laterPressCard(laterFact(laterMatches().at(-1))):"")+
  (r16Fact()?'<article class="panel news-card">'+badge("PRÉVIA OCR · R16","analysis-tone")+'<h3>'+text(r16Fact().title)+'</h3><p>'+text(r16Fact().text)+'</p><div class="actions">'+link("Revisar R16","partidas/r16","secondary small")+link(r16ResponseItem()?"Rever coletiva R16":"Coletiva R16","coletiva/r16","secondary small")+'</div></article>':"")+
  (r16ResponseItem()?'<article class="panel news-card">'+badge("COLETIVA R16 • FICÇÃO","proposal")+'<h3>'+text(r16ResponseItem().title)+'</h3><p class="quote-text">“'+text(r16ResponseItem().text)+'”</p>'+link("Ver coletiva R16","coletiva/r16","secondary small")+'</article>':"")+
@@ -674,16 +686,18 @@ function filterControls(which,items,active){
  return '<div class="filter-group" role="group" aria-label="Filtros">'+items.map(([id,label])=>'<button type="button" data-filter="'+which+'" data-value="'+id+'" aria-pressed="'+(active===id)+'">'+label+'</button>').join("")+'</div>';
 }
 function pressView(){
- const items=editorialItems().filter(x=>feedFilter==="all"||x.class===feedFilter||(feedFilter==="fact"&&["ocr_fact","continuous_fact"].includes(x.class))||(feedFilter==="editorial_proposal"&&["r16_question","continuous_question","qwen_editorial"].includes(x.class))||(feedFilter==="session_response"&&["r16_response","continuous_response"].includes(x.class))||(feedFilter==="storylet"&&["reaction","editorial_reaction"].includes(x.class)));
- return filterControls("feed",[["all","Todos"],["fact","Fatos"],["analysis","Análise"],["editorial_proposal","Pautas"],["session_response","Coletiva"],["storylet","Bastidores"]],feedFilter)+
+ const rawItems=editorialItems();
+ const items=(globalThis.MLUMatchday?.chronology(rawItems)||rawItems).filter(x=>feedFilter==="all"||x.class===feedFilter||(feedFilter==="fact"&&["ocr_fact","continuous_fact"].includes(x.class))||(feedFilter==="editorial_proposal"&&["r16_question","continuous_question","qwen_editorial"].includes(x.class))||(feedFilter==="session_response"&&["r16_response","continuous_response"].includes(x.class))||(feedFilter==="storylet"&&x.class==="reaction")||(feedFilter==="torcida"&&x.class==="editorial_reaction"));
+ return filterControls("feed",[["all","Todos"],["fact","Fatos"],["analysis","Análise"],["editorial_proposal","Pautas"],["session_response","Coletiva"],["storylet","Bastidores"],["torcida","Torcida"]],feedFilter)+
  '<div class="feed-list">'+(items.length?items.map(item=>["qwen_editorial","editorial_reaction"].includes(item.class)?cycleNewsCard(item):item.class.startsWith("continuous_")?laterPressCard(item):item.class==="reaction"?'<article class="panel news-card" data-event-id="'+text(item.id)+'">'+badge("REPERCUSSÃO • FICÇÃO","proposal")+'<h2>'+text(item.title)+'</h2><p>'+text(item.text)+'</p><p class="small muted">Critério narrativo: '+text(item.target)+'</p><div class="source">'+date(item.date)+' • consequência da decisão</div>'+link("Ver bastidores","bastidores","secondary small")+'</article>':item.class==="storylet"?'<article class="panel news-card" data-event-id="'+text(item.id)+'">'+badge("BASTIDORES • FICÇÃO","proposal")+'<h2>'+text(item.title)+'</h2><p>'+text(item.text)+'</p><div class="source">'+date(item.date)+' · '+text(narrativeStatus(item.story))+'</div>'+link("Ver acontecimento","bastidores","secondary small")+'</article>':item.class==="ocr_fact"?'<article class="panel feed-feature" data-event-id="'+text(item.id)+'"><button type="button" class="feed-img" data-r16-screen="04_estatisticas" aria-label="Abrir estatísticas R16"><img src="/r16-evidencias/04_estatisticas" alt="Captura real das estatísticas R16"></button><div class="feed-content">'+badge("PRÉVIA OCR • NÃO APLICADA","analysis-tone")+'<h2>'+text(item.title)+'</h2><p>'+text(item.text)+'</p>'+link("Ver partida","partidas/r16","secondary small")+'</div></article>':["r16_question","r16_response"].includes(item.class)?'<article class="panel news-card" data-event-id="'+text(item.id)+'">'+badge(item.class==="r16_question"?"PAUTA EDITORIAL R16":"COLETIVA R16 • FICÇÃO","proposal")+'<h2>'+text(item.title)+'</h2><p>'+text(item.text)+'</p>'+link("Ver coletiva R16","coletiva/r16","secondary small")+'</article>':item.class==="fact"?
  '<article class="panel feed-feature" data-event-id="'+text(item.id)+'"><button type="button" class="feed-img" data-evidence="4" aria-label="Abrir print das notas"><img src="/evidencias/notas.webp" alt="Captura original das notas da R15"></button><div class="feed-content">'+badge("FATO • PRINT","fact")+'<h2>'+text(item.title)+'</h2><p>'+text(item.text)+'</p><div class="source">'+date(item.date)+' • R15 • imagem de evidência</div><div class="actions">'+link("Ver partida","partidas/r15","secondary small")+'</div></div></article>':
  '<article class="panel news-card" data-event-id="'+text(item.id)+'">'+badge(item.class==="analysis"?"ANÁLISE • INTERPRETAÇÃO":item.class==="session_response"?"COLETIVA • FICÇÃO DA SESSÃO":session.response?"PAUTA RESPONDIDA NA SESSÃO":session.deferred?"PAUTA ADIADA":"PAUTA EDITORIAL • PRÉVIA",item.class==="analysis"?"analysis-tone":"proposal")+'<h2>'+text(item.title)+'</h2><p class="quote-text">'+(item.class==="session_response"?"“"+text(item.text)+"”":text(item.text))+'</p>'+
- (item.class==="session_response"?'<p class="small muted">Resposta escrita pelo operador na função de treinador. '+text(item.question)+'</p>':"")+'<div class="actions">'+link(item.class==="analysis"?"Ver estatísticas":item.class==="session_response"||session.response?"Rever coletiva":"Responder na coletiva",item.class==="analysis"?"partidas/r15":"coletiva",item.class==="analysis"?"secondary":"")+'</div></article>').join(""):'<div class="panel empty-state"><h2>Nenhum item neste filtro</h2><p>A resposta da coletiva aparecerá aqui assim que for publicada na sessão.</p>'+link("Abrir coletiva","coletiva","secondary")+'</div>')+'</div>'+
+ (item.class==="session_response"?'<p class="small muted">Resposta escrita pelo operador na função de treinador. '+text(item.question)+'</p>':"")+'<div class="actions">'+link(item.class==="analysis"?"Ver estatísticas":item.class==="session_response"||session.response?"Rever coletiva":"Responder na coletiva",item.class==="analysis"?"partidas/r15":"coletiva",item.class==="analysis"?"secondary":"")+'</div></article>').join(""):'<div class="panel empty-state"><h2>Nenhum item neste filtro</h2><p>As publicações aparecem quando há conteúdo para esta categoria.</p>'+link("Abrir coletiva","coletiva","secondary")+'</div>')+'</div>'+
  '<div class="return-row actions">'+link("Voltar à Central","central","secondary")+link(r16Match()?"Acompanhar continuidade":"Preparar próximo jogo",r16Match()?"bastidores":"partidas")+'</div>';
 }
 function sessionHistory(){
- const records=sessionTimeline().sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+ const events=sessionTimeline();
+ const records=globalThis.MLUMatchday?.chronology(events)||events.sort((a,b)=>String(b.date).localeCompare(String(a.date)));
  return '<section class="panel session-history"><div class="panel-title"><div><h2>Linha do tempo narrativa</h2><p class="card-subtitle">Situações e decisões fictícias, independentes do histórico de resultados.</p></div>'+badge(storyPersist?"FICÇÃO / MEMÓRIA LOCAL":"FICÇÃO / SESSÃO","proposal")+'</div>'+
  (records.length?'<div class="session-records">'+records.map(x=>'<article class="session-record" data-event-id="'+text(x.id)+'"><div><small>'+date(x.date)+' • '+(x.class==="storylet"?"Bastidores · ficção":x.class==="reaction"?"Repercussão · ficção":x.class==="session_plan"?"Plano previsto":["qwen_editorial","editorial_reaction"].includes(x.class)?cycleMode(x):"Coletiva")+'</small><h3>'+text(x.title)+'</h3><p class="quote-text">'+text(x.text)+'</p>'+(x.note?'<p class="quote-text muted">'+text(x.note)+'</p>':"")+'</div>'+link("Rever",["storylet","reaction"].includes(x.class)?"bastidores":x.class==="continuous_response"?"coletiva/lote/"+x.batch:x.class==="r16_response"?"coletiva/r16":x.class==="session_plan"?"partidas":["qwen_editorial","editorial_reaction"].includes(x.class)?"imprensa":"coletiva","secondary small")+'</article>').join("")+'</div>':'<p class="muted">Nenhuma declaração ou plano registrado nesta sessão.</p>')+'</section>';
 }
@@ -864,7 +878,7 @@ document.addEventListener("click",e=>{
    }
  }
  if(btn.hasAttribute("data-evidence")){evidenceModal(Number(btn.dataset.evidence));return}
- if(btn.dataset.filter==="feed"&&["all","fact","analysis","editorial_proposal","session_response","storylet"].includes(btn.dataset.value)){feedFilter=btn.dataset.value;render();document.querySelector('[data-filter="feed"][data-value="'+feedFilter+'"]')?.focus();return}
+ if(btn.dataset.filter==="feed"&&["all","fact","analysis","editorial_proposal","session_response","storylet","torcida"].includes(btn.dataset.value)){feedFilter=btn.dataset.value;render();document.querySelector('[data-filter="feed"][data-value="'+feedFilter+'"]')?.focus();return}
  if(btn.dataset.filter==="history"&&["all","applied","review"].includes(btn.dataset.value)){historyFilter=btn.dataset.value;render();document.querySelector('[data-filter="history"][data-value="'+historyFilter+'"]')?.focus();return}
  if(btn.id==="preview-answer"&&draft.trim()){preview=draft.trim();render();$("#draft-preview")?.focus();return}
  if(btn.id==="clear-answer"){draft="";preview=null;notice="Rascunho limpo; a publicação anterior, se houver, continua no feed.";render();$("#answer")?.focus();return}

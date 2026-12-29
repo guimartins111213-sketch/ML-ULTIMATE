@@ -6,7 +6,8 @@ STAT_KINDS=("percent","pair","pair","int","int","pair","int","int","int","int")
 TABLE_KEYS=("points","played","w","d","l","gf","ga","gd")
 def parse(kind,raw,field=None):
     if not isinstance(raw,str):return None
-    s=re.sub(r'\s+','',raw)
+    if re.search(r"[0-9]\s+[0-9]",raw):return None
+    s=re.sub(r'\s+','',raw).replace("−","-")
     if kind=="pair":
         m=re.fullmatch(r"([0-9]{1,3})\(([0-9]{1,3})\)",s)
         if m and (field == "fouls" or int(m[2]) <= int(m[1])):return [int(m[1]),int(m[2])]
@@ -51,7 +52,12 @@ def independent_audit(audit,hashes,home,away):
         rows=[]
         for r in reg.get("06_classificacao",{}).values():
             raw=r.get("raw","")
-            if r.get("exit_code")!=0 or not re.search(r"\b"+re.escape(club)+r"\b",raw,re.I):continue
+            if r.get("exit_code")!=0 or len(raw.splitlines())!=1:continue
+            club_end=re.search(r"(?<![\w-])"+re.escape(club)+r"(?![\w-])",raw,re.I)
+            if not club_end:continue
+            tail=raw[club_end.end():]
+            if re.search(r"[A-Za-zÀ-ÿ]{2,}",tail):continue
+            raw=tail.replace("−","-")
             m=re.search(r"(?<!\d)(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+([+-]?\d+)\s*$",raw)
             if not m:continue
             vals=list(map(int,m.groups()));pts,j,w,d,l,gf,ga,gd=vals
