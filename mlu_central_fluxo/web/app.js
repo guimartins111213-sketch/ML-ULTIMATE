@@ -211,8 +211,8 @@ function narrativeBlocked(){return '<section class="panel empty-state"><h2>Memó
 function narrativeStatus(e){return {open:"DECISÃO PENDENTE",monitoring:"EM ACOMPANHAMENTO",resolved:"ENCERRADA",expired:"PERDEU PRIORIDADE"}[e.status]}
 function storyFeedItems(){
  // One card per event, updated in place. Lifecycle log remains separate, with its own stable IDs.
- return (storyModel?.events||[]).map(e=>({id:e.id,class:"storylet",title:e.title,
-   text:e.status==="open"&&e.cycle>1?"Pauta retomada após nova evidência. Aguarda nova decisão.":e.decision?e.decision.detail+" "+e.decision.target:e.intro,date:e.lastDate,story:e,status:e.status}));
+ return [...(storyModel?.events||[]).map(e=>({id:e.id,class:"storylet",title:e.title,
+   text:e.status==="open"&&e.cycle>1?"Pauta retomada após nova evidência. Aguarda nova decisão.":e.decision?e.decision.detail+" "+e.decision.target:e.intro,date:e.lastDate,story:e,status:e.status})),...(storyModel?.consequences?.boardLog||[]).map(x=>({...x,story:{status:x.phase==="board_opened"?(storyModel.consequences.board?.id===x.id?({active:"monitoring",resolved:"resolved",expired:"expired"}[storyModel.consequences.board.status]):"resolved"):x.phase==="board_resolved"?"resolved":"expired"}}))];
 }
 function storyReactions(){return storyEngine.reactions(storyModel).slice().reverse()}
 function r16Match(){return storyMatches.find(m=>m.id===data?.factual?.next_match?.match_id&&m.origin==="ocr_partial")||null}
@@ -275,7 +275,7 @@ function latestFollowup(){
 function targetCard(){
  const event=latestFollowup();if(!event)return "";
  const ok=event.phase==="followup",m=storyMatches.find(x=>x.id===event.matchId);
- return '<section class="panel reaction-panel"><div class="panel-title"><h2>Meta defensiva acompanhada</h2>'+badge(ok?"ATINGIDA":"PAUTA REABERTA",ok?"applied":"pending")+'</div><p>'+text(m?"R"+m.round+" · "+m.home+" "+m.homeGoals+"–"+m.awayGoals+" "+m.away:"")+'</p><h3>'+text(event.goalsConceded)+" gol(s) sofrido(s) · meta: no máximo 1"+'</h3><p>'+text(event.text)+'</p><p class="footnote">Avaliação narrativa, não alteração dos indicadores oficiais.</p>'+link("Ver bastidores","bastidores","secondary small")+'</section>';
+ return '<section class="panel reaction-panel"><div class="panel-title"><h2>Meta defensiva acompanhada</h2>'+badge(ok?"ATINGIDA":"PAUTA REABERTA",ok?"applied":"pending")+'</div><p>'+text(m?"R"+m.round+" · "+m.home+" "+m.homeGoals+"–"+m.awayGoals+" "+m.away:"")+'</p><h3>'+text(event.window?event.hits+'/'+event.required+' critérios · '+event.observed+'/'+event.window+' resultados':event.goalsConceded+' gol(s) sofrido(s) · meta: no máximo 1')+'</h3><p>'+text(event.text)+'</p><p class="footnote">Avaliação narrativa, não alteração dos indicadores oficiais.</p>'+link("Ver bastidores","bastidores","secondary small")+'</section>';
 }
 function laterFact(m){
  const k=storyFor(m);if(!k)return null;
@@ -398,20 +398,34 @@ function laterCollectiveView(m){
  const q=laterQuestion(m),r=laterResponse(m);
  return '<section class="panel screen-hero">'+badge("COLETIVA FICTÍCIA · R"+m.round,"proposal")+'<h2>'+text(m.home)+' '+text(score(m))+' '+text(m.away)+'</h2><p>Declaração narrativa, sem efeito oficial.</p></section><section class="panel"><h2>'+text(q?.title||"Pauta indisponível")+'</h2><p class="small muted">'+text(q?.text||"")+(r?" · Pauta atual; a resposta anterior permanece registrada.":"")+'</p><label for="next-answer">Resposta do treinador</label><textarea id="next-answer" rows="4" maxlength="1000" data-match="'+text(m.match_id)+'">'+text(nextDrafts[m.match_id]??r?.text??"")+'</textarea><div class="actions"><button id="publish-next" class="btn" data-batch="'+text(m.batch)+'" '+(!String(nextDrafts[m.match_id]??r?.text??"").trim()||filePending?"disabled":"")+'>Publicar no sandbox</button>'+(r?'<button id="withdraw-next" class="btn secondary" data-batch="'+text(m.batch)+'">Retirar publicação</button>':"")+'</div>'+(r?'<div class="draft-preview published"><strong>Declaração publicada</strong><p>'+text(r.text)+'</p></div>':"")+'<p class="small muted">'+text(fileNotice||storyNotice)+'</p>'+link("Ver imprensa","imprensa","secondary")+'</section>';
 }
+function commitmentProgress(e){
+ const c=e?.commitment;if(!c)return "";
+ const hits=c.results.filter(x=>x.passed).length;
+ return '<p class="small muted">Compromisso: '+hits+'/'+c.required+' critérios cumpridos · '+c.results.length+'/'+c.window+' resultados observados.</p>';
+}
+function narrativeIndicators(){
+ if(storySuspended||!storyModel?.consequences)return "";
+ const c=storyModel.consequences,board=c.board;
+ const delta=v=> (v>0?"+":"")+num(v,2);
+ return '<section class="panel indicator-panel"><div class="panel-title"><h2>Impacto narrativo</h2>'+badge("SIMULAÇÃO · NÃO OFICIAL","proposal")+'</div><p class="card-subtitle">Variação sobre a Revisão 4, sem alterar o motor.</p>'+
+ data.factual.indicators.map(v=>{const d=c.delta[v.id]||0,projected=Math.max(-5,Math.min(5,v.value+d));return '<div class="indicator"><div class="indicator-label"><span>'+text(v.label)+'</span><strong>'+text(delta(d))+' · '+text(num(projected,2))+'</strong></div><div class="indicator-track" role="meter" aria-label="'+text(v.label+" simulação")+'" aria-valuemin="-5" aria-valuemax="5" aria-valuenow="'+projected+'"><span class="dot" data-marker="'+((projected+5)*10)+'"></span></div></div>'}).join("")+
+ (board?.status==="active"?'<div class="issue-item"><strong>Diretoria fictícia · acompanhamento ativo</strong><p>Aguardando cumprimento de meta ou perda de relevância em 14 dias da carreira.</p>'+link("Ver bastidores","bastidores","secondary small")+'</div>':"")+
+ '<p class="footnote">Delta limitado a ±0,75 por dimensão, meia-vida de 10 dias (pressão adicional da diretoria: 7). Somente metas avaliadas; não mede opinião real.</p></section>';
+}
 function storySummary(){
  const e=storyModel?.active?.[0],reaction=storyReactions()[0];
  return '<section class="panel narrative-card"><div class="panel-title"><h3>Bastidores</h3>'+badge("FICÇÃO · SANDBOX","proposal")+'</div>'+
- (storySuspended?'<p class="amber">'+text(storyNotice)+'</p>':e?'<div class="story-summary"><span class="small muted">'+text(e.audience)+' · '+text(narrativeStatus(e))+'</span><h3>'+text(e.title)+'</h3><p>'+text(e.status==="open"&&e.cycle>1?"Pauta retomada. Uma nova decisão está disponível.":e.decision?e.decision.target:e.intro)+'</p></div>':'<p class="muted">Nenhum acontecimento exige atenção agora.</p>')+
+ (storySuspended?'<p class="amber">'+text(storyNotice)+'</p>':e?'<div class="story-summary"><span class="small muted">'+text(e.audience)+' · '+text(narrativeStatus(e))+'</span><h3>'+text(e.title)+'</h3><p>'+text(e.status==="open"&&e.cycle>1?"Pauta retomada. Uma nova decisão está disponível.":e.decision?e.decision.target:e.intro)+'</p>'+commitmentProgress(e)+'</div>':'<p class="muted">Nenhum acontecimento exige atenção agora.</p>')+
  (reaction?'<div class="story-reaction-mini"><span class="small muted">Última repercussão fictícia</span><strong>'+text(reaction.title)+'</strong></div>':"")+
  link(e?"Ver acontecimento":"Consultar bastidores","bastidores","secondary small")+'<p class="small muted">Memória: '+text(memoryState())+'</p>'+(fileNotice?'<p class="small muted">'+text(fileNotice)+'</p>':"")+'</section>';
 }
 function storyEventCard(e){
  const severity=Math.max(0,Math.min(3,e.severity));
  return '<article class="panel story-event" data-story-id="'+text(e.id)+'"><div class="panel-title"><div><div class="story-audience">'+text(e.audience)+'</div><h2>'+text(e.title)+'</h2></div>'+badge(narrativeStatus(e),e.status==="monitoring"?"analysis-tone":e.status==="resolved"?"applied":"pending")+'</div>'+
- '<p>'+text(e.intro)+'</p><div class="story-context"><strong>Base observada</strong>'+e.context.map(x=>'<p>'+text(x)+'</p>').join("")+'<span class="small muted">Fonte de contexto; a situação e o diálogo são ficção.</span><div class="actions">'+storyMatches.filter(m=>e.sourceRefs.includes(m.source)).map(m=>link("Ver R"+m.round,"partidas/r"+m.round,"secondary small")).join("")+'</div></div>'+
+ '<p>'+text(e.intro)+'</p><div class="story-context"><strong>Base observada</strong>'+e.context.map(x=>'<p>'+text(x)+'</p>').join("")+'<span class="small muted">Fonte de contexto; a situação e o diálogo são ficção.</span><div class="actions">'+storyMatches.filter(m=>e.sourceRefs.includes(m.source)).map(m=>link("Ver R"+m.round,laterMatches().find(x=>x.match_id===m.id)?batchRoute(laterMatches().find(x=>x.match_id===m.id)):"partidas/r"+m.round,"secondary small")).join("")+'</div></div>'+
  '<div class="story-priority"><div><span class="small muted">Prioridade narrativa</span><strong>'+num(severity,2)+' / 3</strong><div class="priority-track"><span data-width="'+(severity/3*100)+'"></span></div></div><div><span class="small muted">Meia-vida</span><strong>'+e.halfLife+' dias</strong></div><div><span class="small muted">Desde</span><strong>'+date(e.createdDate)+'</strong></div></div>'+
  (e.status==="open"?'<h3>Decisão do treinador</h3><div class="story-choices">'+e.choices.map(c=>'<button class="story-choice" type="button" data-story-event="'+text(e.id)+'" data-story-choice="'+text(c.id)+'"><strong>'+text(c.label)+'</strong><span>'+text(c.detail)+'</span><small>'+text(c.target)+'</small></button>').join("")+'</div>':
- e.decision?'<div class="story-decision"><strong>'+text(e.decision.label)+'</strong><p>'+text(e.decision.detail)+'</p><span class="small muted">Acompanhamento: '+text(e.decision.target)+'</span></div>':'')+
+ e.decision?'<div class="story-decision"><strong>'+text(e.decision.label)+'</strong><p>'+text(e.decision.detail)+'</p><span class="small muted">Acompanhamento: '+text(e.decision.target)+'</span>'+commitmentProgress(e)+'</div>':'')+
  (e.status==="monitoring"?'<p class="callout">Aguardando nova partida com evidência. A passagem de tempo do PC não resolve esta pauta.</p>':'')+
  '<p class="footnote">Apenas consequências narrativas. Não há alteração de elenco, tática ou indicadores do jogo.</p></article>';
 }
@@ -646,7 +660,7 @@ function mainView(){
  (session.response?'<article class="panel news-card">'+badge("COLETIVA • FICÇÃO DA SESSÃO","proposal")+'<h3>'+text(responseItem().title)+'</h3><p class="quote-text">“'+text(responseItem().text)+'”</p><div class="actions">'+link("Ver coletiva","coletiva")+link("Ver imprensa","imprensa","secondary small")+'</div></article>':
  '<article class="panel news-card">'+badge("PAUTA • NÃO REGISTRADA","proposal")+'<h3>'+text(q.title)+'</h3><p>'+text(q.text)+'</p><div class="actions">'+link("Ver coletiva","coletiva")+'</div></article>')+
  recentMatches()+'</div>'+
- '<div class="stack">'+cyclePanel()+officialIndicators()+storySummary()+'</div></div>';
+ '<div class="stack">'+cyclePanel()+officialIndicators()+narrativeIndicators()+storySummary()+'</div></div>';
 }
 function matchesTabs(active){
  return '<nav class="tabs" aria-label="Partidas">'+[[partial()?"partidas/r16":"partidas",partial()?"Revisão R16":"Pré-jogo R16"],["partidas/r15","Revisão R15"],["historico","Histórico"]].map(([r,l])=>'<a class="tab" href="#'+r+'" '+(active===r?'aria-current="page"':"")+'>'+l+'</a>').join("")+'</nav>';
@@ -738,7 +752,7 @@ function nextEvidencePanel(){
  if(!m)return "";
  const last=(storyModel.log||[]).filter(x=>["followup","reopened","expired"].includes(x.phase)).at(-1);
  return '<section class="panel next-evidence-panel"><h2>Próxima pauta</h2><div class="next-evidence-body"><span class="small muted">Última evidência disponível</span><strong>'+text("R"+m.round+" · "+m.homeGoals+"–"+m.awayGoals+" · "+date(m.date))+'</strong>'+
- (e?.status==="monitoring"?'<div class="story-decision"><span class="small muted">Critério registrado</span><p><strong>'+text(e.decision.target)+'</strong></p><p>Aguardando o resultado real da próxima partida para avaliar.</p></div>':e?.status==="open"?'<p>Responda à pauta atual. Uma nova partida pode alterar a prioridade ou retomá-la.</p>':'<p>Nenhuma nova pauta é criada até chegar outra partida real.</p>')+
+ (e?.status==="monitoring"?'<div class="story-decision"><span class="small muted">Critério registrado</span><p><strong>'+text(e.decision.target)+'</strong></p>'+commitmentProgress(e)+'<p>Aguardando o próximo resultado com evidência.</p></div>':e?.status==="open"?'<p>Responda à pauta atual. Uma nova partida pode alterar a prioridade ou retomá-la.</p>':'<p>Nenhuma nova pauta é criada até chegar outra partida real.</p>')+
  (last?'<p class="small muted">'+text(last.title+" — "+last.text)+'</p>':"")+
  '<p class="footnote">Não há agenda, resultado ou data futura presumida. Nenhum clique avança o calendário.</p><p class="footnote">Use Importar / acompanhar na Central para ler a próxima partida real.</p></div></section>';
 }
@@ -755,7 +769,7 @@ function backstageView(){
  const model=storyModel, active=model?.active||[], closed=model?.closed||[];
  return '<div class="two-col"><div class="stack">'+(active.length?active.map(storyEventCard).join(""):'<section class="panel empty-state">'+badge("FICÇÃO · SANDBOX","proposal")+'<h2>'+(storySuspended?"Memória narrativa suspensa":"Nenhum acontecimento ativo")+'</h2><p>'+(storySuspended?text(storyNotice):"A regra não força um acontecimento a cada partida. O sistema reavalia quando novas evidências reais chegam.")+'</p></section>')+
  (closed.length?'<section class="panel"><details><summary>Pautas encerradas ('+closed.length+')</summary>'+closed.map(e=>'<div class="issue-item"><strong>'+text(e.title)+'</strong><p>'+text(narrativeStatus(e))+' · '+date(e.lastDate)+'</p></div>').join("")+'</details></section>':'')+
- targetCard()+consequencePanel()+sessionHistory()+'</div><div class="stack">'+nextEvidencePanel()+storyMemoryCard()+'<section class="panel"><h2>Validação da continuidade</h2><p id="replay-audit" role="status">Consultando replay do diário…</p></section>'+'<section class="panel"><h2>Regras de continuidade</h2><p>Um acontecimento ativo por vez. Repetição limitada pelo intervalo de cada pauta. A prioridade diminui com os dias da carreira; novas partidas comprovadas resolvem ou reabrem pendências.</p><p class="footnote">As metas e cenas seguem regras locais; Qwen seleciona somente pautas e reações editoriais fictícias. A data do Windows e cliques não avançam a carreira.</p></section>'+officialIndicators()+'</div></div>';
+ targetCard()+consequencePanel()+sessionHistory()+'</div><div class="stack">'+nextEvidencePanel()+storyMemoryCard()+'<section class="panel"><h2>Validação da continuidade</h2><p id="replay-audit" role="status">Consultando replay do diário…</p></section>'+'<section class="panel"><h2>Regras de continuidade</h2><p>Uma pauta de decisão ativa por vez; a diretoria pode acompanhar metas sem criar outra decisão. Repetição limitada pelo intervalo de cada pauta. A prioridade diminui com os dias da carreira; novas partidas comprovadas resolvem ou reabrem pendências.</p><p class="footnote">As metas e cenas seguem regras locais; Qwen seleciona somente pautas e reações editoriais fictícias. A data do Windows e cliques não avançam a carreira.</p></section>'+officialIndicators()+narrativeIndicators()+'</div></div>';
 }
 function historyView(){
  const matches=[...data.factual.history,data.factual.pending_match].reverse().filter(m=>historyFilter==="all"||m.status===historyFilter),p=partial();

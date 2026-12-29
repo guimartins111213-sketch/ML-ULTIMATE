@@ -110,6 +110,14 @@
    choices:[choose("follow","Acompanhar o próximo jogo","Registra uma revisão simples de resultado.","Consultar o próximo resultado comprovado.","observe"),
     choose("close","Seguir normalmente","A conversa não gera pendência.","Encerrar agora.","close")]}
  ];
+ // New opt-in commitments retain the old catalog IDs and journal format.
+ const extended=(id,label,detail,target,rule,window,required)=>({...choose(id,label,detail,target,rule),window,required});
+ const EXTRA={
+   defensive_review:[extended("cover_two","Assumir compromisso defensivo por dois jogos","A comissão acompanha as duas próximas evidências, sem alterar a escalação.","Sofrer até um gol em cada um dos próximos dois resultados disponíveis.","concede_at_most_one",2,2)],
+   draw_sequence:[extended("win_two","Assumir compromisso de vitória em dois jogos","A diretoria fictícia acompanha a busca por três pontos.","Vencer pelo menos uma das próximas duas partidas com evidência.","win",2,1)],
+   recovery:[extended("stability_three","Assumir compromisso de recuperação","A comissão acompanha a regularidade ao longo dos próximos resultados.","Evitar derrota em pelo menos dois dos próximos três resultados disponíveis.","avoid_defeat",3,2)],
+   mvp_continuity:[extended("collective_three","Acompanhar a regularidade do grupo","O reconhecimento vira uma meta coletiva, não individual.","Evitar derrota em pelo menos dois dos próximos três resultados disponíveis.","avoid_defeat",3,2)]
+ };
  const byId=id=>CATALOG.find(c=>c.id===id);
  function fresh(matches){return {version:VERSION,start:matches.at(-1)?.id||null,decisions:[]}}
  function validateJournal(j,matches){
@@ -148,13 +156,24 @@
        if(m.id===e.lastMatch)continue;
        const age=m.day-e.openedDay;
        if(e.status==="monitoring"&&m.day>=e.decisionDay){
-         const passed=rulePassed(e.rule,m);
+         let passed=rulePassed(e.rule,m),progressMeta={};
+         if(e.commitment){
+           const c=e.commitment;c.results.push({matchId:m.id,source:m.source,passed});
+           e.lastMatch=m.id;e.lastDate=m.date;followup=true;
+           const hits=c.results.filter(x=>x.passed).length;
+           progressMeta={window:c.window,required:c.required,hits,observed:c.results.length,sourceRefs:[...new Set([c.source,...c.results.map(x=>x.source)])]};
+           if(c.results.length<c.window){
+             record(e,m,"progress","Compromisso em acompanhamento","Na narrativa: "+hits+" de "+c.required+" critérios cumpridos; "+c.results.length+"/"+c.window+" resultados observados. "+statement(m)+".",{...progressMeta,rule:e.rule,target:e.decision.target});
+             continue;
+           }
+           passed=hits>=c.required;
+         }
          if(passed===true){
            followup=true;e.status="resolved";e.lastMatch=m.id;e.lastDate=m.date;
-           record(e,m,"followup","Acompanhamento encerrado","Na narrativa, a pauta atingiu o critério definido. Evidência: "+statement(m)+".",{rule:e.rule,goalsConceded:m.ga,target:e.decision?.target});
+           record(e,m,"followup","Acompanhamento encerrado","Na narrativa, a pauta atingiu o critério definido. "+(e.commitment?progressMeta.hits+"/"+progressMeta.required+" critérios cumpridos em "+progressMeta.observed+" resultados. ":"")+"Evidência: "+statement(m)+".",{rule:e.rule,goalsConceded:m.ga,target:e.decision?.target,...progressMeta});
          }else if(passed===false){
            followup=true;e.status="open";e.cycle++;e.lastMatch=m.id;e.lastDate=m.date;e.openedDay=m.day;
-           record(e,m,"reopened","Pauta retomada","Na narrativa, a comissão retoma a conversa: "+statement(m)+". Nenhuma punição oficial.",{rule:e.rule,goalsConceded:m.ga,target:e.decision?.target});
+           record(e,m,"reopened","Pauta retomada","Na narrativa, a comissão retoma a conversa: "+(e.commitment?progressMeta.hits+"/"+progressMeta.required+" critérios cumpridos em "+progressMeta.observed+" resultados. ":"")+statement(m)+". Nenhuma punição oficial.",{rule:e.rule,goalsConceded:m.ga,target:e.decision?.target,...progressMeta});
          }
        }else if(e.status==="open"&&age>=2*e.halfLife){
          followup=true;e.status="expired";e.lastMatch=m.id;e.lastDate=m.date;
@@ -173,7 +192,7 @@
        if(!events.some(e=>e.id===id)){
          const e={id,template:c.id,title:c.title,intro:c.intro,audience:c.audience,baseSeverity:c.severity,halfLife:c.halfLife,
            createdDay:m.day,createdDate:m.date,openedDay:m.day,anchor:m.id,lastMatch:m.id,lastDate:m.date,
-           status:"open",cycle:1,context:c.context(m,h),sourceRefs:[...new Set([m.source,...(c.context(m,h).length>1&&h.length>1?[h[h.length-2].source]:[])])],choices:c.choices,rule:null,decision:null};
+           status:"open",cycle:1,context:c.context(m,h),sourceRefs:[...new Set([m.source,...(c.context(m,h).length>1&&h.length>1?[h[h.length-2].source]:[])])],choices:[...c.choices,...(EXTRA[c.id]||[])],rule:null,decision:null};
          events.push(e);generated=id;record(e,m,"opened",c.title,c.intro);
        }
      }
@@ -184,16 +203,54 @@
        usedDecisions.add(a.event+":"+a.cycle);
        e.decision={id:a.choice,label:c.label,detail:c.detail,target:c.target,match:m.id,date:m.date};e.decisionDay=m.day;e.rule=c.rule;
        e.status=c.rule==="close"?"resolved":"monitoring";e.lastMatch=m.id;e.lastDate=m.date;
+       e.commitment=c.window?{window:c.window,required:c.required,results:[],source:m.source}:null;
        record(e,m,"decision",c.label,c.detail+" "+c.target,{rule:c.rule,choice:c.id,target:c.target,template:e.template});
      }
    }
    const latest=matches.at(-1);
+   const consequences=clubConsequences(matches,log);
+   log.push(...consequences.boardLog);
    for(const e of events){
      e.age=Math.max(0,latest.day-e.openedDay);
-     e.severity=Number((e.baseSeverity*Math.pow(.5,e.age/e.halfLife)).toFixed(2));
+     e.severity=Number((Math.min(3,e.baseSeverity+.25*(e.cycle-1))*Math.pow(.5,e.age/e.halfLife)).toFixed(2));
    }
-   return {journal:j,events,log,seen,latest,active:events.filter(e=>["open","monitoring"].includes(e.status)),
+   return {journal:j,events,log,seen,latest,consequences,active:events.filter(e=>["open","monitoring"].includes(e.status)),
       closed:events.filter(e=>["resolved","expired"].includes(e.status)),invalidDecisions:j.decisions.length-usedDecisions.size};
+ }
+ // Read-only narrative delta. Decay uses the career date, never wall time.
+ // A board review is an infrequent consequence of repeated unmet commitments,
+ // not an invented real meeting or a second decision competing with the active one.
+ function clubConsequences(matches,log){
+   const latest=matches.at(-1),ids=new Map(matches.map(m=>[m.id,m]));
+   const keys=["board","squad","dressing_room","fans","press"];
+   const delta=Object.fromEntries(keys.map(k=>[k,0]));
+   const failures=[],boardLog=[];let board=null,lastBoard=-Infinity;
+   const evaluations=log.filter(x=>["followup","reopened"].includes(x.phase)&&["win","avoid_defeat","score_one","concede_at_most_one"].includes(x.rule));
+   for(const m of matches){
+     const rows=evaluations.filter(x=>x.matchId===m.id);
+     if(board&&board.status==="active"&&(rows.some(x=>x.phase==="followup")||m.day-board.day>=14)){
+       const resolved=rows.some(x=>x.phase==="followup");
+       board={...board,status:resolved?"resolved":"expired",lastDate:m.date};
+       boardLog.push({id:board.id+":"+board.status+":"+m.id,class:"storylet",phase:"board_"+board.status,matchId:m.id,date:m.date,title:resolved?"Diretoria fictícia encerra acompanhamento":"Pauta da diretoria perdeu prioridade",text:resolved?"Um compromisso foi cumprido nas evidências observadas. A cobrança simulada termina.":"A cobrança simulada perdeu relevância após 14 dias da carreira, sem penalidade oficial.",origin:"fiction",sourceRefs:[m.source]});
+     }
+     if(rows.some(x=>x.phase==="reopened"))failures.push(m);
+     const recent=failures.filter(x=>m.day-x.day<=21&&x.day>lastBoard);
+     if((!board||board.status!=="active")&&rows.some(x=>x.phase==="reopened")&&recent.length>=2&&m.day-lastBoard>=21){
+       lastBoard=m.day;board={id:"board_review:"+m.id,day:m.day,lastDate:m.date,status:"active",refs:recent.map(x=>x.source)};
+       boardLog.push({id:board.id,class:"storylet",phase:"board_opened",matchId:m.id,date:m.date,title:"Diretoria fictícia acompanha compromissos",text:"Dois ou mais resultados disponíveis deixaram metas narrativas em aberto em 21 dias. A diretoria simulada acompanha a próxima avaliação, sem ameaça de demissão ou efeito oficial.",origin:"fiction",sourceRefs:board.refs});
+     }
+   }
+   if(latest){
+     for(const x of evaluations){
+       const m=ids.get(x.matchId);if(!m)continue;
+       const age=Math.max(0,latest.day-m.day),decay=Math.pow(.5,age/10),sign=x.phase==="followup"?1:-1;
+       const amounts=x.rule==="concede_at_most_one"?[.12,.04,.10,.10,.10]:x.rule==="win"?[.16,.04,.06,.14,.12]:[.10,.06,.10,.10,.08];
+       keys.forEach((k,i)=>delta[k]+=sign*amounts[i]*decay);
+     }
+     if(board?.status==="active")delta.board-=.18*Math.pow(.5,(latest.day-board.day)/7);
+   }
+   keys.forEach(k=>delta[k]=Math.round(Math.max(-.75,Math.min(.75,delta[k]))*100)/100||0);
+   return {delta,board,boardLog,halfLife:10,limit:.75};
  }
  function decide(matches,journal,eventId,choiceId,career){
    const model=replay(matches,journal,career),e=model.active.find(x=>x.id===eventId&&x.status==="open");
@@ -230,5 +287,5 @@
    if(!raw.rgb.every(a=>Array.isArray(a)&&a.length===3&&a.every(v=>Number.isInteger(v)&&v>=0&&v<=255)))return null;
    return raw.rgb.map(a=>a.slice()); // Never classifies ambiguous colors as match results.
  }
- return Object.freeze({snapshots,makeMatch,replay,decide,fresh,validateJournal,rgbSwatches,reactions,catalog:()=>CATALOG.map(c=>({id:c.id,title:c.title,halfLife:c.halfLife,cooldown:c.cooldown})),statement,origin});
+ return Object.freeze({snapshots,makeMatch,replay,decide,fresh,validateJournal,rgbSwatches,reactions,clubConsequences,catalog:()=>CATALOG.map(c=>({id:c.id,title:c.title,halfLife:c.halfLife,cooldown:c.cooldown})),statement,origin});
 });

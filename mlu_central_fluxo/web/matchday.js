@@ -50,12 +50,13 @@
     let title, reaction, fan, question, memory = "";
     if (evaluated && before) {
       const passed = evaluated.phase === "followup";
-      const criterion = {concede_at_most_one:"limite de um gol sofrido",win:"vitória",avoid_defeat:"evitar derrota",score_one:"marcar pelo menos um gol"}[evaluated.rule];
+      (evaluated.sourceRefs||[]).forEach(ref=>refs.add(ref));
+      const criterion = evaluated.window ? evaluated.target : {concede_at_most_one:"limite de um gol sofrido",win:"vitória",avoid_defeat:"evitar derrota",score_one:"marcar pelo menos um gol"}[evaluated.rule];
       title = club + " enfrenta " + rival + ": " + (passed ? "meta atingida" : "meta em aberto");
-      memory = "A decisão narrativa da R" + before.round + " volta à pauta: " + criterion + ". " + (passed ? "O placar cumpre o critério." : "O placar não cumpre o critério.") + " Referência: " + reference(before) + ".";
+      memory = "A decisão narrativa da R" + before.round + " volta à pauta: " + criterion + ". " + (evaluated.window ? "Avaliação de "+evaluated.observed+" resultados: "+evaluated.hits+" de "+evaluated.required+" critérios cumpridos." : passed ? "O placar cumpre o critério." : "O placar não cumpre o critério.") + " Referência: " + reference(before) + ".";
       reaction = passed ? "A meta cumprida dá assunto à arquibancada" : "A cobrança volta à pauta";
-      fan = passed ? "Na reação fictícia, o resultado reforça a confiança na decisão anterior, sem provar que ela causou o placar." : "Na reação fictícia, a torcida pede uma explicação sobre a meta que ficou em aberto, sem atribuir culpa individual.";
-      question = "Na R" + before.round + ", a pauta era " + criterion + ". Contra " + rival + ", o critério " + (passed ? "foi cumprido; como manter essa direção?" : "não foi cumprido; o que muda na próxima preparação?");
+      fan = passed ? "Na reação fictícia, a avaliação reforça a confiança na decisão anterior, sem provar que ela causou os resultados." : "Na reação fictícia, a torcida pede uma explicação sobre a meta que ficou em aberto, sem atribuir culpa individual.";
+      question = "Na R" + before.round + ", a pauta era " + criterion + (evaluated.window ? " No recorte concluído contra " : ". Contra ") + rival + ", o critério " + (passed ? "foi cumprido; como manter essa direção?" : "não foi cumprido; o que muda na próxima preparação?");
     } else if (olderRival) {
       title = "Reencontro com " + rival + ": " + (current === "V" ? "vitória" : current === "E" ? "empate" : "derrota") + " " + where;
       memory = "A imprensa fictícia recupera o confronto disponível: " + reference(olderRival) + ".";

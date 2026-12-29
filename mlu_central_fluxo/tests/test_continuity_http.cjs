@@ -23,7 +23,7 @@ async function boot(){
 (async()=>{
  const a=await boot();await a.wait(()=>a.run("!!storyModel&&!filePending&&JSON.parse(fileRaw).refs.length===5"));
  A.equal(a.run("storyJournal.decisions.length"),1);A.ok(a.run("r16Response"));A.equal(a.run("storyModel.active[0].cycle"),2);
- A.ok(a.html().includes("PAUTA REABERTA"));A.ok(a.html().includes("2 gol(s) sofrido(s)"));
+ A.ok(a.html().includes("PAUTA REABERTA")); A.ok(a.html().includes("Impacto narrativo")); A.ok(a.run("storyModel.consequences.delta.board < 0"));A.ok(a.html().includes("2 gol(s) sofrido(s)"));
  A.equal(a.run("nextResponses.length"),0);
  await a.go("importacoes");A.ok(a.html().includes("Lote 001"));A.ok(a.html().includes("Ver partida"));
  await a.go("partidas/lote/001");A.ok(a.html().includes("Revisão da Rodada")||a.html().includes("Clube Teste A"));
@@ -42,7 +42,7 @@ async function boot(){
  A.equal(b.run("laterQuestion(laterMatches().at(-1)).title"),question);
  A.ok(b.html().includes("meta em aberto"));
  await b.go("historico");A.ok(b.html().includes("TESTE - nova coletiva de continuidade."));
- await b.go("central");A.ok(b.html().includes("Carreira contínua")); A.ok(b.html().includes("meta em aberto")); A.ok(b.html().includes("TESTE - nova coletiva de continuidade."));
+ await b.go("central");A.ok(b.html().includes("Carreira contínua")); A.ok(b.html().includes("Impacto narrativo")); A.ok(b.html().includes("Indicadores oficiais")); A.ok(b.html().includes("meta em aberto")); A.ok(b.html().includes("TESTE - nova coletiva de continuidade."));
  A.ok(b.run("recentMatches().includes('partidas/lote/001')"));
  A.ok(b.run("latestStandings(laterMatches().at(-1),partial(),{}).includes('R19 OCR')"));
  A.ok(b.run("laterPressCard(laterFact(laterMatches().at(-1))).includes('/carreira-evidencias/001/04_estatisticas')"));

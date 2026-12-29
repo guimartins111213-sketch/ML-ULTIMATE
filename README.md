@@ -52,3 +52,14 @@ Próxima prioridade: melhorar a variedade e a continuidade das manchetes e reaç
 - Limites: perguntas antigas que não gravavam seu texto exato continuam com a resposta intacta; a pauta atual é explicitamente identificada. Validação visual real e Windows pendentes.
 
 Próxima prioridade: ampliar os acontecimentos e seus efeitos narrativos a partir dos compromissos registrados, com revisão visual do Hub no celular.
+
+### Ciclo de compromissos e consequências — após bd47559
+
+- O catálogo conserva os IDs, critérios antigos e diário V2. Novas escolhas opcionais acompanham 2–3 resultados disponíveis (defesa, vitória e estabilidade), sem avançar partidas por clique ou relógio. Progresso e avaliação final reaparecem após recarga; falhas reabrem a pauta, com gravidade limitada a 3, meia-vida e expiração existentes.
+- Dois resultados distintos com metas descumpridas em até 21 dias podem abrir uma cobrança fictícia da diretoria. Intervalo mínimo de 21 dias, resolução após meta cumprida ou perda de relevância após 14 dias. Não pressupõe demissão, reunião real ou mudança no PES.
+- Indicadores simulados separados dos oficiais: deltas de avaliações comprovadas, meia-vida de 10 dias de carreira (pressão adicional da diretoria: 7), limite ±0,75 por dimensão e projeção limitada a −5/+5. As regras e magnitudes são propostas de sandbox, não calibradas por dados reais. Nenhuma escrita no estado oficial.
+- Hub, Imprensa, Bastidores e Histórico mostram compromissos, progresso/avaliação, pressão fictícia e respectivos efeitos. O replay é derivado do diário existente, sem novo formato nem divergência de servidor. A narrativa editorial considera a janela de avaliação.
+- Testes focados: `node mlu_central_fluxo/tests/test_commitments.cjs`, storylets, contexto editorial, continuidade HTTP com duas inicializações JS e atualização/rollback da origem `bd47559` em cópia descartável. Sem OCR/Ollama, sem edição da carreira oficial, sem republicar a demonstração.
+- Limites: o catálogo anterior continua com seus gatilhos originais para preservar decisões salvas. O novo acompanhamento da diretoria é uma consequência automática, não uma reunião interativa adicional. Validação visual e instalação Windows seguem pendentes.
+
+Próximo ciclo: melhorar o Hub visual (cartões de acontecimentos, progresso e evidências), ampliar tipos de compromissos respeitando o diário e revisar a experiência móvel.
