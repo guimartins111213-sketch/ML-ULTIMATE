@@ -63,3 +63,11 @@ Próxima prioridade: ampliar os acontecimentos e seus efeitos narrativos a parti
 - Limites: o catálogo anterior continua com seus gatilhos originais para preservar decisões salvas. O novo acompanhamento da diretoria é uma consequência automática, não uma reunião interativa adicional. Validação visual e instalação Windows seguem pendentes.
 
 Próximo ciclo: melhorar o Hub visual (cartões de acontecimentos, progresso e evidências), ampliar tipos de compromissos respeitando o diário e revisar a experiência móvel.
+
+### Ciclo visual — Hub esportivo, após 7d8dbc4
+
+- Central: última partida e classificação candidatas em destaque; revisões anteriores recolhidas, feed com evidências de estatísticas identificadas como capturas do jogo, não fotos de acontecimentos. Pautas, torcida, imprensa e diretoria com distinção visual.
+- Componentes compartilhados em matchday: linha do tempo por data (identidades estáveis), metas por etapa, cinco indicadores com tendência entre evidências e delta sobre base, escala e rótulos simulados. Indicadores oficiais permanecem separados.
+- Demonstração: Central, imprensa, torcida, bastidores e histórico usam o motor narrativo e editorial existente. Cinco resultados e clubes fictícios, persistência do navegador, imagem de estádio ilustrativa já utilizada; nenhum dado real da carreira. Build: `python tools/build_demo.py dist`. Teste de fluxo: `node demo/test_demo.cjs dist`.
+- Testes locais: componentes visuais, compromissos, frontend, continuidade HTTP, atualização incremental e rollback de 7d8dbc4, fluxo de demonstração com recarga. Zero OCR, Ollama e gravações oficiais. Publicação da demonstração preparada; verificar resultado da implantação antes de dar aceite visual.
+- Próxima prioridade: acabamento editorial e variedade de imagens/contextos, validar instalação Windows e integração real do OCR sem alterar o motor.

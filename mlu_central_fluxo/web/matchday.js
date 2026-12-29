@@ -94,7 +94,44 @@
     }
     return {title, reaction, question, context: memory.trim(), text: result(match) + " (prévia não aplicada). " + memory.trim(), fan: fan + " " + memory.trim(), source_refs:[...refs].filter(Boolean)};
   }
-  const api = Object.freeze({escape, chronology, cover, editorial});
+  // Shared, read-only presentation. No diary or career mutation.
+  function groups(events) {
+    const days = new Map();
+    for (const row of chronology(events)) {
+      const key = row.date || "";
+      if (!days.has(key)) days.set(key, []);
+      days.get(key).push(row);
+    }
+    return [...days].map(([date, rows]) => ({date, rows}));
+  }
+  function kind(row) {
+    if (String(row.phase || "").startsWith("board_") || row.audience?.includes("Diretoria")) return "board";
+    if (["followup","reopened","progress"].includes(row.phase)) return "goal";
+    if (row.class === "editorial_reaction" || row.class === "reaction") return "fans";
+    if (/response|question|press/.test(row.class || row.id || "")) return "press";
+    if (row.class === "storylet" || row.eventId) return "backstage";
+    return "news";
+  }
+  function commitment(event) {
+    const c = event?.commitment;
+    if (!c) return "";
+    const hits = c.results.filter(x => x.passed).length;
+    const steps = Array.from({length:c.window},(_,i)=>{
+      const r = c.results[i], label = !r ? "Pendente" : r.passed ? "Cumpriu" : "Não cumpriu";
+      return '<li class="md-step '+(!r?"waiting":r.passed?"positive":"negative")+'"><span>Jogo '+(i+1)+'</span><strong>'+label+'</strong></li>';
+    }).join("");
+    return '<div class="md-commitment"><div class="md-commitment-head"><strong>'+hits+'/'+c.required+' critérios</strong><span>'+c.results.length+'/'+c.window+' resultados observados</span></div><ol class="md-steps">'+steps+'</ol><small>Prazo: próximas evidências disponíveis, não dias do calendário real.</small></div>';
+  }
+  function indicators(values, delta, previous) {
+    const signed = v => (v > 0 ? "+" : "") + v.toFixed(2).replace(".",",");
+    return '<div class="md-indicators">'+values.map(v=>{
+      const d=delta[v.id]||0, before=previous?.[v.id], projected=Math.max(-5,Math.min(5,v.value+d));
+      const diff=Number.isFinite(before)?Math.round((d-before)*100)/100:null;
+      const trend=diff===null?"Sem comparação":diff>0?"Subiu "+signed(diff):diff<0?"Caiu "+signed(diff):"Estável";
+      return '<div class="md-indicator"><div><strong>'+escape(v.label)+'</strong><span class="md-trend '+(diff>0?"positive":diff<0?"negative":"neutral")+'">'+trend+'</span></div><div class="md-indicator-value"><b>'+signed(projected)+'</b><small>Δ '+signed(d)+' vs. base</small></div><meter min="-5" max="5" value="'+projected+'" aria-label="'+escape(v.label)+' simulado"></meter></div>';
+    }).join("")+'</div>';
+  }
+  const api = Object.freeze({escape, chronology, cover, editorial, groups, kind, commitment, indicators});
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.MLUMatchday = api;
 })(globalThis);

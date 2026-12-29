@@ -107,3 +107,17 @@ dialog{background:var(--panel);border:1px solid var(--line);color:var(--text);pa
 .queue-log{white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto;font-size:11px;color:#afbecb}
 
 .mini-match strong{white-space:normal;overflow-wrap:anywhere}.feed-feature .feed-img{min-width:0}.stack>.feed-feature{grid-template-columns:minmax(0,38%) minmax(0,1fr)}@media(max-width:680px){.stack>.feed-feature{grid-template-columns:1fr}.feed-feature .feed-content{padding:14px}}
+
+/* Hub: hierarchy editorial, match evidence and context-dependent modules. */
+:root{--bg:#10181a;--rail:#131e20;--panel:#1a262a;--panel2:#223238;--line:#34454a;--muted:#b5c4c7}
+body{font-size:15px}.page-header h1{letter-spacing:-.045em}.section-title{font-size:clamp(1.35rem,2vw,1.8rem);letter-spacing:-.025em}
+.hub-feature{padding:0;overflow:hidden}.hub-evidence{display:block;position:relative;overflow:hidden;background:#15232b}
+.hub-evidence img{display:block;width:100%;max-height:250px;object-fit:contain;background:#0c1418}
+.hub-evidence span{display:block;padding:.45rem .85rem;background:#0c1418;color:#d4dfdf;font-size:.8rem}
+.hub-news-body{padding:0}.hub-feature .hub-news-body{padding:1.1rem 1.25rem}
+.hub-feature h2{font-size:clamp(1.4rem,2.4vw,2rem);line-height:1.15;margin:.65rem 0}
+.hub-side{align-content:start}.hub-support:empty{display:none}.hub-support{margin-bottom:1rem}
+.story-choice{min-height:48px}.story-choice strong{font-size:1rem}.session-record.md-event{border-top:0;min-width:0}
+.session-record.md-event .btn{flex-shrink:0}.session-records.md-timeline{display:block}.md-day{font-size:1rem}
+.news-card[data-kind=fans]{background:linear-gradient(120deg,#2c2427,var(--panel) 60%)}
+@media(max-width:680px){body{font-size:16px}.main{padding:16px 12px}.nav a{min-height:44px;font-size:14px}.panel-title{flex-wrap:wrap}.hub-feature .hub-news-body{padding:1rem}.hub-evidence img{max-height:210px}.hub-side .panel{min-width:0}.session-record.md-event{display:block}.session-record.md-event .btn{margin-top:.6rem}.badge{white-space:normal}.hero-foot{flex-wrap:wrap}}

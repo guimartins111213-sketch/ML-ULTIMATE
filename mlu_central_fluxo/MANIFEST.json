@@ -33,15 +33,15 @@
     "tests/test_continuity_http.py": "407d1f600eb98bf0cd7a5369ea630dc7257ba8be1a50da989ef7098ef7272af9",
     "tests/test_file_memory.cjs": "56de2c06bed6e166297f1e441b016ad5bc693a7a3acf5f13e1d69c13fa014d40",
     "tests/test_file_memory.py": "03459103be3489449a1afec98fef762d69f9f86b1905d2d946d82cde74aea13f",
-    "tests/test_frontend.cjs": "5e4aa5b4530147981801beaaed8d75ababf57bc8f46ea948655ef03761936fbc",
+    "tests/test_frontend.cjs": "ae04a802e110f74c3bd55ebfec0fa396ff686b5010bd3157afc3f61a0692a51b",
     "tests/test_inbox.py": "344f9b634c7fe55e6506153935bcf44bfbbb8c17bd80cbdb37cd9df9c51a8c2b",
     "tests/test_inbox_ui.cjs": "02a2b19eb4de7ea7988af0a75f54d38e8fe28de9a75c5eee22bee9bd149e3d46",
     "tests/test_memory.cjs": "887a618b1e7a5cf58816ed051aa3af5e5b09449dc498e1d5aec60c5f58ede2a1",
     "tests/test_memory_ui.cjs": "209710ad1c1ad929fae7c14b5c62158d638075390391c6eda0f6099c89b72db2",
     "tests/test_partial_source.py": "5b8e6bb75f68301ad36f86695eda44d24ab6a68a990324496498cd9e4744ecd1",
     "tests/test_storylets.cjs": "9e4cff4e1681db756a64d48a8807c45145c809f8a6406db594bc50b344d5cb59",
-    "web/app.css": "0947f004575374ed5178de103ed9ab829d4266c5902fbfe7cc02d0e54145ae47",
-    "web/app.js": "4243e7d1bafeaa39857e1cc74040fbee4e88b0b7dfec5d08316b19613b5f7f8b",
+    "web/app.css": "94995ccc3f7d364013796b2a9fd8861ac962e72e762ee87a9c4f2d189249e2b7",
+    "web/app.js": "04b990be41d3cd6f86af713cc964007e27addf489fe203a52cfa87d2185767d9",
     "web/evidencias/central.webp": "784b070c6a3267e8e5369713806a33d9283dabbf0f1dc9975f85abba8600a309",
     "web/evidencias/classificacao.webp": "3a3698484f3c557428cd4db79cf21ab462029d393dba4ea6ce4e86d05dc3c62f",
     "web/evidencias/escalacao.webp": "160db0cfb3de6032fffde1d8155d5f3cbfc57d1ad8984d83d19f95663e08187e",
@@ -54,9 +54,10 @@
     "web/index.html": "8def0f8d57efee22360231c2defaf9c7a346e96c42ec05be87328ef4d429d957",
     "web/narrative_memory.js": "49b2fe682177e51724c3cd3a77d99c53e8497eaa1928753afa1225debf9bfa5d",
     "web/storylets.js": "d7b03738a5ca28760fa7a1582dc8b6e1bff6fa98cf6e43b43f7f3b8a79a588a7",
-    "web/matchday.js": "9c0242441548129f24c4c9f660a51af17c17bb47d9b32697bfd33d4a2ec1a958",
-    "web/matchday.css": "67a0b19023f15de08fe3453bd0af89a8f2fc0524335d69a3b2f8916f7090a27c",
+    "web/matchday.js": "e0b04e126251734de3a216a06a0b4a09aafdb9320e48cea290d31b465da7e8d9",
+    "web/matchday.css": "502d038407072222d87e4a36708e126f9e5d7a0658757ef016c2bb74d9248df3",
     "tests/test_editorial_context.cjs": "fbf67eb0cc13158c77c71bb7f0863c70d3a742fb9bfdb8cac5f69cea442e0d93",
-    "tests/test_commitments.cjs": "b6602c057bd072fb8740377d123d07cfaad88b8b14510b52522dbc08e483cc75"
+    "tests/test_commitments.cjs": "b6602c057bd072fb8740377d123d07cfaad88b8b14510b52522dbc08e483cc75",
+    "tests/test_hub_visual.cjs": "e839e7deb0ba16d00d80804617f1e6b863af7ad8f0d0db44b695151fc5fa2a4d"
   }
 }

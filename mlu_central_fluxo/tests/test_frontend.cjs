@@ -41,10 +41,10 @@ function click(id,dataset={}){const btn={id,dataset,disabled:false,hasAttribute(
  click("",{filter:"feed",value:"session_response"});assert.equal(count(html(),/<article/g),1);assert.ok(html().includes("&lt;b&gt;literal&lt;/b&gt;"));
  await navigate("partidas");click("",{focus:"defense"});listeners.input({target:{id:"plan-note",value:"Teste local <i>literal</i>"}});click("save-plan");assert.ok(html().includes("&lt;i&gt;literal&lt;/i&gt;"));assert.ok(html().includes(payload.flow.plan_id));click("save-plan");assert.equal(count(html(),/data-event-id="plan:/g),1);
  click("refresh-ocr");await tick();assert.ok(html().includes(payload.flow.plan_id));assert.equal(payload.factual.next_match.result,null);
- await navigate("historico");assert.equal(count(html(),/class="history-row"/g),3);assert.equal(count(html(),/class="session-record"/g),3);
+ await navigate("historico");assert.equal(count(html(),/class="history-row"/g),3);assert.equal(count(html(),/class="session-record\b/g),3);
  await navigate("coletiva");click("withdraw-answer");click("clear-answer");assert.ok(!html().includes("Teste de formulário"));
  await navigate("partidas");click("clear-plan");assert.ok(!html().includes("Teste local"));
- await navigate("historico");assert.equal(count(html(),/class="session-record"/g),1);
+ await navigate("historico");assert.equal(count(html(),/class="session-record\b/g),1);
  await navigate("imprensa");click("",{filter:"feed",value:"all"});
  await navigate("imprensa");assert.equal(count(html(),/<article/g),4);click("",{filter:"feed",value:"fact"});assert.equal(count(html(),/<article/g),1);click("",{filter:"feed",value:"editorial_proposal"});assert.equal(count(html(),/<article/g),1);
  await navigate("bastidores");assert.ok(html().includes("Decisão do treinador"));assert.equal(count(html(),/data-indicator=/g),5);

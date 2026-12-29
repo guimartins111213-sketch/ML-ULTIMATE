@@ -258,7 +258,12 @@ function cycleItems(){
 const cycleLabels={pending:"EDITORIAL PENDENTE",accepted:"QWEN CONFIRMADO",rejected:"FALLBACK · SEM RETRY",attempted:"TENTATIVA REGISTRADA · FALLBACK",deterministic:"DETERMINÍSTICO",blocked:"REGISTRO BLOQUEADO"};
 const cycleMode=item=>item.editorial_source==="qwen_context"?"QWEN + CONTEXTO LOCAL · FICÇÃO":item.editorial_source==="qwen"?"QWEN · FICÇÃO":"LOCAL · FICÇÃO";
 function cycleNewsCard(item){
- return '<article class="panel news-card" data-event-id="'+text(item.id)+'">'+badge(cycleMode(item),"proposal")+'<h2>'+text(item.title)+'</h2><p>'+text(item.text)+'</p>'+(item.selection?'<details class="small"><summary>Enfoque editorial selecionado pelo Qwen</summary><p>'+text(item.selection)+' — '+text(item.selectionText)+'</p></details>':"")+'<div class="source">'+date(item.date)+' · '+text(cycleLabels[item.editorial_status]||"PAUTA FICTÍCIA")+'</div>'+link("Ver partida",item.batch?"partidas/lote/"+item.batch:"partidas/r16","secondary small")+'</article>';
+ const route=item.batch?"partidas/lote/"+item.batch:"partidas/r16";
+ const img=item.batch&&/^[0-9]{3}$/.test(item.batch)?"/carreira-evidencias/"+item.batch+"/04_estatisticas":"/r16-evidencias/04_estatisticas";
+ const featured=item.class==="qwen_editorial",kind=featured?"news":"fans";
+ return '<article class="panel news-card md-type '+(featured?"hub-feature":"")+'" data-kind="'+kind+'" data-event-id="'+text(item.id)+'">'+
+ (featured?'<a class="hub-evidence" href="#'+route+'"><img loading="lazy" alt="Captura das estatísticas: evidência do jogo, não da cena fictícia" src="'+img+'"><span>Captura da partida · base da análise</span></a>':"")+
+ '<div class="hub-news-body">'+badge(cycleMode(item),"proposal")+'<h2>'+text(item.title)+'</h2><p>'+text(item.text)+'</p>'+(item.selection?'<details class="small"><summary>Enfoque editorial selecionado pelo Qwen</summary><p>'+text(item.selection)+' — '+text(item.selectionText)+'</p></details>':"")+'<div class="source">'+date(item.date)+' · '+text(cycleLabels[item.editorial_status]||"PAUTA FICTÍCIA")+'</div>'+link("Ver partida",route,"secondary small")+'</div></article>';
 }
 function cyclePanel(){
  const c=editorialCycle(),a=c.summary,r=c.matches.at(-1);
@@ -302,7 +307,7 @@ function laterPressCard(item){
  if(fact&&/^[0-9]{3}$/.test(item.batch)){
    return '<article class="panel feed-feature" data-event-id="'+text(item.id)+'"><a class="feed-img" href="#'+route+'" aria-label="Ver evidência da partida"><img loading="lazy" alt="Captura das estatísticas finais" src="/carreira-evidencias/'+item.batch+'/04_estatisticas"></a><div class="feed-content">'+content+'</div></article>';
  }
- return '<article class="panel news-card" data-event-id="'+text(item.id)+'">'+content+'</article>';
+ return '<article class="panel news-card md-type" data-kind="press" data-event-id="'+text(item.id)+'">'+content+'</article>';
 }
 function continuousPanel(){
  const c=continuous(),latest=laterMatches().at(-1);
@@ -396,21 +401,20 @@ function laterMatchView(m){
 function laterCollectiveView(m){
  if(storySuspended)return narrativeBlocked();
  const q=laterQuestion(m),r=laterResponse(m);
- return '<section class="panel screen-hero">'+badge("COLETIVA FICTÍCIA · R"+m.round,"proposal")+'<h2>'+text(m.home)+' '+text(score(m))+' '+text(m.away)+'</h2><p>Declaração narrativa, sem efeito oficial.</p></section><section class="panel"><h2>'+text(q?.title||"Pauta indisponível")+'</h2><p class="small muted">'+text(q?.text||"")+(r?" · Pauta atual; a resposta anterior permanece registrada.":"")+'</p><label for="next-answer">Resposta do treinador</label><textarea id="next-answer" rows="4" maxlength="1000" data-match="'+text(m.match_id)+'">'+text(nextDrafts[m.match_id]??r?.text??"")+'</textarea><div class="actions"><button id="publish-next" class="btn" data-batch="'+text(m.batch)+'" '+(!String(nextDrafts[m.match_id]??r?.text??"").trim()||filePending?"disabled":"")+'>Publicar no sandbox</button>'+(r?'<button id="withdraw-next" class="btn secondary" data-batch="'+text(m.batch)+'">Retirar publicação</button>':"")+'</div>'+(r?'<div class="draft-preview published"><strong>Declaração publicada</strong><p>'+text(r.text)+'</p></div>':"")+'<p class="small muted">'+text(fileNotice||storyNotice)+'</p>'+link("Ver imprensa","imprensa","secondary")+'</section>';
+ return '<section class="panel screen-hero md-type" data-kind="press">'+badge("COLETIVA FICTÍCIA · R"+m.round,"proposal")+'<h2>'+text(m.home)+' '+text(score(m))+' '+text(m.away)+'</h2><p>Declaração narrativa, sem efeito oficial.</p></section><section class="panel"><h2>'+text(q?.title||"Pauta indisponível")+'</h2><p class="small muted">'+text(q?.text||"")+(r?" · Pauta atual; a resposta anterior permanece registrada.":"")+'</p><label for="next-answer">Resposta do treinador</label><textarea id="next-answer" rows="4" maxlength="1000" data-match="'+text(m.match_id)+'">'+text(nextDrafts[m.match_id]??r?.text??"")+'</textarea><div class="actions"><button id="publish-next" class="btn" data-batch="'+text(m.batch)+'" '+(!String(nextDrafts[m.match_id]??r?.text??"").trim()||filePending?"disabled":"")+'>Publicar no sandbox</button>'+(r?'<button id="withdraw-next" class="btn secondary" data-batch="'+text(m.batch)+'">Retirar publicação</button>':"")+'</div>'+(r?'<div class="draft-preview published"><strong>Declaração publicada</strong><p>'+text(r.text)+'</p></div>':"")+'<p class="small muted">'+text(fileNotice||storyNotice)+'</p>'+link("Ver imprensa","imprensa","secondary")+'</section>';
 }
 function commitmentProgress(e){
- const c=e?.commitment;if(!c)return "";
- const hits=c.results.filter(x=>x.passed).length;
- return '<p class="small muted">Compromisso: '+hits+'/'+c.required+' critérios cumpridos · '+c.results.length+'/'+c.window+' resultados observados.</p>';
+ return globalThis.MLUMatchday?.commitment(e)||(e?.commitment?'<p class="small muted">'+e.commitment.results.length+'/'+e.commitment.window+' resultados observados.</p>':"");
 }
 function narrativeIndicators(){
  if(storySuspended||!storyModel?.consequences)return "";
  const c=storyModel.consequences,board=c.board;
- const delta=v=> (v>0?"+":"")+num(v,2);
- return '<section class="panel indicator-panel"><div class="panel-title"><h2>Impacto narrativo</h2>'+badge("SIMULAÇÃO · NÃO OFICIAL","proposal")+'</div><p class="card-subtitle">Variação sobre a Revisão 4, sem alterar o motor.</p>'+
- data.factual.indicators.map(v=>{const d=c.delta[v.id]||0,projected=Math.max(-5,Math.min(5,v.value+d));return '<div class="indicator"><div class="indicator-label"><span>'+text(v.label)+'</span><strong>'+text(delta(d))+' · '+text(num(projected,2))+'</strong></div><div class="indicator-track" role="meter" aria-label="'+text(v.label+" simulação")+'" aria-valuemin="-5" aria-valuemax="5" aria-valuenow="'+projected+'"><span class="dot" data-marker="'+((projected+5)*10)+'"></span></div></div>'}).join("")+
- (board?.status==="active"?'<div class="issue-item"><strong>Diretoria fictícia · acompanhamento ativo</strong><p>Aguardando cumprimento de meta ou perda de relevância em 14 dias da carreira.</p>'+link("Ver bastidores","bastidores","secondary small")+'</div>':"")+
- '<p class="footnote">Delta limitado a ±0,75 por dimensão, meia-vida de 10 dias (pressão adicional da diretoria: 7). Somente metas avaliadas; não mede opinião real.</p></section>';
+ const prev=storyMatches.slice(0,-1),ids=new Set(prev.map(m=>m.id));
+ const previous=prev.length?storyEngine.clubConsequences(prev,storyModel.log.filter(x=>ids.has(x.matchId))).delta:null;
+ const rendered=globalThis.MLUMatchday?.indicators(data.factual.indicators,c.delta,previous)||data.factual.indicators.map(v=>'<p>'+text(v.label)+' · '+num(c.delta[v.id]||0,2)+'</p>').join("");
+ return '<section class="panel indicator-panel"><div class="panel-title"><h2>Impacto narrativo</h2>'+badge("SIMULAÇÃO · NÃO OFICIAL","proposal")+'</div><p class="card-subtitle">Barra: projeção −5 a +5. Tendência desde a última evidência; Δ em relação à Revisão 4.</p>'+rendered+
+ (board?.status==="active"?'<div class="issue-item md-type" data-kind="board"><strong>Diretoria fictícia · acompanhamento ativo</strong><p>Aguardando meta cumprida ou perda de relevância em 14 dias da carreira.</p>'+link("Ver bastidores","bastidores","secondary small")+'</div>':"")+
+ '<p class="footnote">Delta limitado a ±0,75 por dimensão; meia-vida de 10 dias (diretoria: 7 para pressão adicional). Opinião simulada.</p></section>';
 }
 function storySummary(){
  const e=storyModel?.active?.[0],reaction=storyReactions()[0];
@@ -421,7 +425,7 @@ function storySummary(){
 }
 function storyEventCard(e){
  const severity=Math.max(0,Math.min(3,e.severity));
- return '<article class="panel story-event" data-story-id="'+text(e.id)+'"><div class="panel-title"><div><div class="story-audience">'+text(e.audience)+'</div><h2>'+text(e.title)+'</h2></div>'+badge(narrativeStatus(e),e.status==="monitoring"?"analysis-tone":e.status==="resolved"?"applied":"pending")+'</div>'+
+ return '<article class="panel story-event md-type" data-kind="'+(globalThis.MLUMatchday?.kind(e)||"backstage")+'" data-story-id="'+text(e.id)+'"><div class="panel-title"><div><div class="story-audience">'+text(e.audience)+'</div><h2>'+text(e.title)+'</h2></div>'+badge(narrativeStatus(e),e.status==="monitoring"?"analysis-tone":e.status==="resolved"?"applied":"pending")+'</div>'+
  '<p>'+text(e.intro)+'</p><div class="story-context"><strong>Base observada</strong>'+e.context.map(x=>'<p>'+text(x)+'</p>').join("")+'<span class="small muted">Fonte de contexto; a situação e o diálogo são ficção.</span><div class="actions">'+storyMatches.filter(m=>e.sourceRefs.includes(m.source)).map(m=>link("Ver R"+m.round,laterMatches().find(x=>x.match_id===m.id)?batchRoute(laterMatches().find(x=>x.match_id===m.id)):"partidas/r"+m.round,"secondary small")).join("")+'</div></div>'+
  '<div class="story-priority"><div><span class="small muted">Prioridade narrativa</span><strong>'+num(severity,2)+' / 3</strong><div class="priority-track"><span data-width="'+(severity/3*100)+'"></span></div></div><div><span class="small muted">Meia-vida</span><strong>'+e.halfLife+' dias</strong></div><div><span class="small muted">Desde</span><strong>'+date(e.createdDate)+'</strong></div></div>'+
  (e.status==="open"?'<h3>Decisão do treinador</h3><div class="story-choices">'+e.choices.map(c=>'<button class="story-choice" type="button" data-story-event="'+text(e.id)+'" data-story-choice="'+text(c.id)+'"><strong>'+text(c.label)+'</strong><span>'+text(c.detail)+'</span><small>'+text(c.target)+'</small></button>').join("")+'</div>':
@@ -445,7 +449,7 @@ function r16CollectiveView(){
  if(storySuspended)return narrativeBlocked();
  const m=r16Match(),q=r16Question();if(!m||!q)return '<div class="panel"><h2>Coletiva indisponível</h2><p>Não há placar em prévia OCR coerente.</p>'+link("Revisar diagnóstico","partidas/r16")+'</div>';
  const options=["Vamos priorizar a organização da equipe e trabalhar para melhorar no próximo jogo.","Quero valorizar o trabalho coletivo e manter a concentração.","Vamos avaliar o desempenho com calma antes de tomar decisões."];
- return '<section class="panel screen-hero">'+badge("COLETIVA FICTÍCIA · R16","proposal")+'<h2>'+text(m.home)+' '+m.homeGoals+' – '+m.awayGoals+' '+text(m.away)+'</h2><p>'+text(storyEngine.origin(m))+'</p></section><div class="two-col"><div class="stack"><section class="panel"><h2>'+text(q.title)+'</h2><p class="card-subtitle">Escolha uma declaração ou escreva uma resposta. A pauta e a publicação são ficção.</p><div class="story-choices">'+options.map((t,i)=>'<button class="story-choice" data-r16-statement="'+i+'" type="button">'+text(t)+'</button>').join("")+'</div><label for="r16-answer" class="small muted">Resposta opcional</label><textarea id="r16-answer" maxlength="1000" placeholder="Sua resposta…">'+text(r16Draft)+'</textarea><div class="actions"><button type="button" id="publish-r16" class="btn" '+(!r16Draft.trim()?"disabled":"")+'>Publicar na narrativa</button></div><p class="small muted">'+(storyPersist?"Memória ativa: "+memoryState()+".":"A declaração fica somente nesta aba.")+' '+link("Memória narrativa","bastidores","secondary small")+'</p>'+
+ return '<section class="panel screen-hero md-type" data-kind="press">'+badge("COLETIVA FICTÍCIA · R16","proposal")+'<h2>'+text(m.home)+' '+m.homeGoals+' – '+m.awayGoals+' '+text(m.away)+'</h2><p>'+text(storyEngine.origin(m))+'</p></section><div class="two-col"><div class="stack"><section class="panel"><h2>'+text(q.title)+'</h2><p class="card-subtitle">Escolha uma declaração ou escreva uma resposta. A pauta e a publicação são ficção.</p><div class="story-choices">'+options.map((t,i)=>'<button class="story-choice" data-r16-statement="'+i+'" type="button">'+text(t)+'</button>').join("")+'</div><label for="r16-answer" class="small muted">Resposta opcional</label><textarea id="r16-answer" maxlength="1000" placeholder="Sua resposta…">'+text(r16Draft)+'</textarea><div class="actions"><button type="button" id="publish-r16" class="btn" '+(!r16Draft.trim()?"disabled":"")+'>Publicar na narrativa</button></div><p class="small muted">'+(storyPersist?"Memória ativa: "+memoryState()+".":"A declaração fica somente nesta aba.")+' '+link("Memória narrativa","bastidores","secondary small")+'</p>'+
  (r16ResponseItem()?'<div class="draft-preview published"><strong>Declaração fictícia na narrativa</strong><p>'+text(r16Response.text)+'</p>'+link("Ver imprensa","imprensa","secondary")+' <button id="withdraw-r16" class="btn secondary small" type="button">Retirar do feed</button></div>':'')+
  '</section>'+storySummary()+'</div>'+officialIndicators()+'</div><div class="return-row">'+link("Voltar à Central","central")+'</div>';
 }
@@ -645,10 +649,10 @@ function mainView(){
  const latest=laterMatches().at(-1), match=latest?storyFor(latest):r16Match();
  const image=latest?"/carreira-evidencias/"+latest.batch+"/04_estatisticas":"/r16-evidencias/04_estatisticas";
  const cover=globalThis.MLUMatchday?.cover(match,"Última partida · prévia OCR",image,latest?"#"+batchRoute(latest):"#partidas/r16")||"";
- return cover+continuousPanel()+targetCard()+'<div class="two-col hero-grid">'+
+ return cover+(match?latestStandings(latest,p,s)+journey():'')+(match?'<details class="panel hub-support"><summary>Revisões anteriores e diagnóstico</summary>':'')+'<div class="two-col hero-grid">'+
  '<section class="panel result-hero" aria-label="Resultado da R15 em revisão"><div class="hero-top"><span class="match-label">RODADA '+r.round+' / FIM DE JOGO</span>'+badge("EM REVISÃO","pending neutral")+'</div><h2>Inter empata em casa</h2><div class="score numeric" aria-label="Placar '+text(score(r))+'">'+text(score(r))+'</div><div class="match-teams">'+text(r.home)+' × '+text(r.away)+'</div><div class="match-date">'+date(r.date)+'  •  resultado confirmado pelos prints</div><div class="hero-foot">'+link("Revisar partida","partidas/r15")+'<span class="mvp-inline">MVP &nbsp; '+text(r.mvp.name)+' &nbsp; '+num(r.mvp.rating,1)+'</span></div></section>'+
  (p?r16Hero(p,true):'<section class="panel next-hero" aria-label="Próximo jogo"><div class="panel-title"><h2>Próximo jogo</h2>'+badge("FORA DE CASA","away")+'</div><div class="next-name">'+text(n.home)+'</div><div class="next-opponent">× '+text(n.away)+'</div><p class="next-time">'+date(n.date)+'  •  '+text(n.time.replace(":00","h"))+'  •  Rodada '+n.round+'</p><p class="next-note">Agenda R15; confirmar na Central da R16.</p>'+link("Ver pré-jogo","partidas")+'</section>')+'</div>'+
- latestStandings(latest,p,s)+journey()+
+ (match?'</details>':latestStandings(latest,p,s)+journey())+
  '<div class="two-col"><div class="stack"><div><h2 class="section-title">O que acontece no clube</h2><p class="section-subtitle">Fatos, análise e narrativa identificados pela origem.</p></div>'+
  cycleItems().filter(x=>x.class==="qwen_editorial").slice(0,1).map(cycleNewsCard).join("")+
  cycleItems().filter(x=>x.class==="editorial_reaction").slice(0,1).map(cycleNewsCard).join("")+
@@ -660,7 +664,7 @@ function mainView(){
  (session.response?'<article class="panel news-card">'+badge("COLETIVA • FICÇÃO DA SESSÃO","proposal")+'<h3>'+text(responseItem().title)+'</h3><p class="quote-text">“'+text(responseItem().text)+'”</p><div class="actions">'+link("Ver coletiva","coletiva")+link("Ver imprensa","imprensa","secondary small")+'</div></article>':
  '<article class="panel news-card">'+badge("PAUTA • NÃO REGISTRADA","proposal")+'<h3>'+text(q.title)+'</h3><p>'+text(q.text)+'</p><div class="actions">'+link("Ver coletiva","coletiva")+'</div></article>')+
  recentMatches()+'</div>'+
- '<div class="stack">'+cyclePanel()+officialIndicators()+narrativeIndicators()+storySummary()+'</div></div>';
+ '<div class="stack hub-side">'+storySummary()+targetCard()+narrativeIndicators()+continuousPanel()+cyclePanel()+officialIndicators()+'</div></div>';
 }
 function matchesTabs(active){
  return '<nav class="tabs" aria-label="Partidas">'+[[partial()?"partidas/r16":"partidas",partial()?"Revisão R16":"Pré-jogo R16"],["partidas/r15","Revisão R15"],["historico","Histórico"]].map(([r,l])=>'<a class="tab" href="#'+r+'" '+(active===r?'aria-current="page"':"")+'>'+l+'</a>').join("")+'</nav>';
@@ -740,8 +744,9 @@ function pressView(){
 function sessionHistory(){
  const events=sessionTimeline();
  const records=globalThis.MLUMatchday?.chronology(events)||events.sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+ const groups=globalThis.MLUMatchday?.groups(records)||[{date:"",rows:records}];
  return '<section class="panel session-history"><div class="panel-title"><div><h2>Linha do tempo narrativa</h2><p class="card-subtitle">Situações e decisões fictícias, independentes do histórico de resultados.</p></div>'+badge(storyPersist?"FICÇÃO / MEMÓRIA LOCAL":"FICÇÃO / SESSÃO","proposal")+'</div>'+
- (records.length?'<div class="session-records">'+records.map(x=>'<article class="session-record" data-event-id="'+text(x.id)+'"><div><small>'+date(x.date)+' • '+(x.class==="storylet"?"Bastidores · ficção":x.class==="reaction"?"Repercussão · ficção":x.class==="session_plan"?"Plano previsto":["qwen_editorial","editorial_reaction"].includes(x.class)?cycleMode(x):"Coletiva")+'</small><h3>'+text(x.title)+'</h3><p class="quote-text">'+text(x.text)+'</p>'+(x.note?'<p class="quote-text muted">'+text(x.note)+'</p>':"")+'</div>'+link("Rever",["storylet","reaction"].includes(x.class)?"bastidores":["continuous_response","continuous_question"].includes(x.class)?"coletiva/lote/"+x.batch:["r16_response","r16_question"].includes(x.class)?"coletiva/r16":x.class==="session_plan"?"partidas":["qwen_editorial","editorial_reaction"].includes(x.class)?"imprensa":"coletiva","secondary small")+'</article>').join("")+'</div>':'<p class="muted">Nenhuma declaração ou plano registrado nesta sessão.</p>')+'</section>';
+ (records.length?'<div class="session-records md-timeline">'+groups.map(g=>'<h3 class="md-day">'+text(g.date?date(g.date):"Registros")+'</h3>'+g.rows.map(x=>'<article class="session-record md-event" data-kind="'+(globalThis.MLUMatchday?.kind(x)||"news")+'" data-event-id="'+text(x.id)+'"><div><small>'+date(x.date)+' • '+(x.class==="storylet"?"Bastidores · ficção":x.class==="reaction"?"Repercussão · ficção":x.class==="session_plan"?"Plano previsto":["qwen_editorial","editorial_reaction"].includes(x.class)?cycleMode(x):"Coletiva")+'</small><h3>'+text(x.title)+'</h3><p class="quote-text">'+text(x.text)+'</p>'+(x.note?'<p class="quote-text muted">'+text(x.note)+'</p>':"")+'</div>'+link("Rever",["storylet","reaction"].includes(x.class)?"bastidores":["continuous_response","continuous_question"].includes(x.class)?"coletiva/lote/"+x.batch:["r16_response","r16_question"].includes(x.class)?"coletiva/r16":x.class==="session_plan"?"partidas":["qwen_editorial","editorial_reaction"].includes(x.class)?"imprensa":"coletiva","secondary small")+'</article>').join("")).join("")+'</div>':'<p class="muted">Nenhuma declaração ou plano registrado nesta sessão.</p>')+'</section>';
 }
 function consequencePanel(){
  const r=storyReactions()[0];if(!r)return "";

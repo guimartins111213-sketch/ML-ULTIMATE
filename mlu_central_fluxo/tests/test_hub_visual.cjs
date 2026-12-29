@@ -1,0 +1,14 @@
+"use strict";
+const A=require("node:assert/strict"),M=require("../web/matchday.js");
+const rows=[{id:"a",date:"2030-08-02"},{id:"b",date:"2030-08-01"},{id:"a",date:"2030-08-02"},{id:"c",date:"2030-08-02"}];
+A.deepEqual(M.groups(rows).map(g=>[g.date,g.rows.map(r=>r.id)]),[["2030-08-02",["a","c"]],["2030-08-01",["b"]]]);
+A.equal(M.kind({phase:"board_opened"}),"board");
+A.equal(M.kind({phase:"progress"}),"goal");
+A.equal(M.kind({class:"continuous_response"}),"press");
+A.equal(M.kind({class:"editorial_reaction"}),"fans");
+const html=M.commitment({commitment:{required:2,window:3,results:[{passed:true},{passed:false}]}});
+A.match(html,/1\/2 critérios/);A.match(html,/2\/3 resultados/);A.match(html,/Não cumpriu/);A.match(html,/Pendente/);
+const impact=M.indicators([{id:"board",label:"<Diretoria>",value:4.9}],{board:.5},{board:.2});
+A.match(impact,/value="5"/);A.match(impact,/Subiu \+0,30/);A.doesNotMatch(impact,/<Diretoria>/);
+A.match(M.indicators([{id:"board",label:"Diretoria",value:0}],{board:-.1},{board:.2}),/Caiu -0,30/);
+console.log("HUB VISUAL OK | chronological groups, stable identities, indicator trends, commitment steps, escaping and bounds");
