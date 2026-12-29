@@ -105,12 +105,57 @@
     return [...days].map(([date, rows]) => ({date, rows}));
   }
   function kind(row) {
-    if (String(row.phase || "").startsWith("board_") || row.audience?.includes("Diretoria")) return "board";
-    if (["followup","reopened","progress"].includes(row.phase)) return "goal";
+    if (String(row.phase || "").startsWith("board_") || (row.audience || row.story?.audience || "").includes("Diretoria")) return "board";
+    if (["followup","reopened","progress"].includes(row.phase) || (row.class === "reaction" && row.target)) return "goal";
+    if (["market","transfer"].includes(row.class)) return "market";
+    if (["fact","ocr_fact","continuous_fact"].includes(row.class)) return "match";
     if (row.class === "editorial_reaction" || row.class === "reaction") return "fans";
-    if (/response|question|press/.test(row.class || row.id || "")) return "press";
+    if (/response|question|press|editorial_proposal/.test(row.class || row.id || "")) return "press";
+    if ((row.story?.audience || "").includes("Torcida")) return "fans";
     if (row.class === "storylet" || row.eventId) return "backstage";
     return "news";
+  }
+  // At most one headline per subject per category; rank current context and open commitments.
+  function highlights(items, limit = 5) {
+    const rows = chronology(items), newest = rows[0]?.date || "";
+    const age = row => Math.max(0, (Date.parse(newest)-Date.parse(row.date))/86400000 || 0);
+    const state = row => row.story?.status || row.status;
+    const active = row => ["open","monitoring"].includes(state(row));
+    const priority = row => {
+      const base = {news:22,match:12,press:18,board:24,goal:21,backstage:14,fans:15,market:15}[kind(row)];
+      return base + (row.class === "qwen_editorial" ? 10 : 0) +
+        (/response/.test(row.class || "") ? 9 : 0) + (active(row) ? 12 : 0) -
+        Math.min(45, age(row) * 2) - (state(row) === "expired" ? 20 : 0);
+    };
+    const ranked = rows.filter(r => age(r) <= 21 || active(r)).sort((a,b) => priority(b)-priority(a));
+    const titles = new Set(), subjects = new Set(), categories = new Set(), chosen = [];
+    const subject = r => {
+      const k=kind(r);
+      // A factual match card and its accompanying analysis share the same subject.
+      if (["match","news"].includes(k)) return "match:"+(r.match_id || r.batch || r.date);
+      if (r.eventId || r.story?.id) return "event:"+(r.eventId || r.story.id);
+      return k+":"+(r.matchId || r.match_id || r.batch || r.date);
+    };
+    // First give distinct voices space, then fill any spare slots.
+    for (const distinct of [true,false]) for (const row of ranked) {
+      if (chosen.length >= limit) return chosen;
+      const title=identity(row.title || ""), key=subject(row), k=kind(row);
+      if (!title || titles.has(title) || subjects.has(key) || (distinct && categories.has(k))) continue;
+      chosen.push(row);titles.add(title);subjects.add(key);categories.add(k);
+    }
+    return chosen;
+  }
+  // Role availability is authoritative; no invented image for a simulated scene.
+  function evidenceRole(row, files) {
+    if (!["match","news"].includes(kind(row))) return null;
+    const available=new Set((files || []).map(x => x.role));
+    const content=String(row.title || "")+" "+String(row.text || "");
+    const order=/classifica|posição|liderança/i.test(content)
+      ? ["06_classificacao","04_estatisticas","05_notas","01_central"]
+      : /MVP|notas|destaque/i.test(content)
+        ? ["05_notas","04_estatisticas","06_classificacao","01_central"]
+        : ["04_estatisticas","01_central","05_notas","06_classificacao"];
+    return order.find(role => available.has(role)) || null;
   }
   function commitment(event) {
     const c = event?.commitment;
@@ -131,7 +176,7 @@
       return '<div class="md-indicator"><div><strong>'+escape(v.label)+'</strong><span class="md-trend '+(diff>0?"positive":diff<0?"negative":"neutral")+'">'+trend+'</span></div><div class="md-indicator-value"><b>'+signed(projected)+'</b><small>Δ '+signed(d)+' vs. base</small></div><meter min="-5" max="5" value="'+projected+'" aria-label="'+escape(v.label)+' simulado"></meter></div>';
     }).join("")+'</div>';
   }
-  const api = Object.freeze({escape, chronology, cover, editorial, groups, kind, commitment, indicators});
+  const api = Object.freeze({escape, chronology, cover, editorial, groups, kind, highlights, evidenceRole, commitment, indicators});
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.MLUMatchday = api;
 })(globalThis);

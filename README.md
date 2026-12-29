@@ -73,3 +73,10 @@ Próximo ciclo: melhorar o Hub visual (cartões de acontecimentos, progresso e e
 - Próxima prioridade: acabamento editorial e variedade de imagens/contextos, validar instalação Windows e integração real do OCR sem alterar o motor.
 
 **Publicação do ciclo visual:** implantação privada confirmada com sucesso no mesmo [endereço da demonstração](https://ml-ultimate-central-demo.steepblock32.chatgpt.site), fonte hospedada `5994acf9cdd1f29f66679888cb46e5df0fb1a97a` (oito arquivos gerados pelo build). A validação visual autenticada ficou pendente porque o navegador remoto bloqueou o redirecionamento de login; teste funcional em DOM mínimo aprovado. Não houve mudança de audiência nem nova publicação.
+
+### Ciclo editorial — após 9952872 / 44e3232
+
+- Central seleciona até cinco destaques por relevância, recência, compromissos ativos e diversidade de categorias; evita repetir títulos e o mesmo assunto entre placar e análise ou entre acontecimento e reação. O feed completo continua na Imprensa.
+- Imprensa e Central compartilham cartões com tratamento de partida, análise, coletiva (citação ou pergunta), torcida, diretoria, compromisso e bastidores. Escolha de capturas por assunto e disponibilidade: central, estatísticas, notas/MVP ou classificação; cenas simuladas não recebem falsas fotografias. Mercado tem estilo reservado, mas não aparece sem registro de origem.
+- Testes: seleção editorial, componentes do Hub, continuidade HTTP/DOM mínimo, atualização incremental e rollback desde 44e3232 em laboratório descartável. Sem chamadas ao Ollama, sem alteração do motor ou dos dados da carreira, demonstração não republicada.
+- Próxima prioridade: validar visualmente a interface e integrar registros reais de mercado/elenco com origem rastreável; depois acumular mudanças para uma nova publicação única.

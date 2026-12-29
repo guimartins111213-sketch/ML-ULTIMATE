@@ -211,7 +211,7 @@ function narrativeBlocked(){return '<section class="panel empty-state"><h2>Memó
 function narrativeStatus(e){return {open:"DECISÃO PENDENTE",monitoring:"EM ACOMPANHAMENTO",resolved:"ENCERRADA",expired:"PERDEU PRIORIDADE"}[e.status]}
 function storyFeedItems(){
  // One card per event, updated in place. Lifecycle log remains separate, with its own stable IDs.
- return [...(storyModel?.events||[]).map(e=>({id:e.id,class:"storylet",title:e.title,
+ return [...(storyModel?.events||[]).map(e=>({id:e.id,class:"storylet",eventId:e.id,title:e.title,
    text:e.status==="open"&&e.cycle>1?"Pauta retomada após nova evidência. Aguarda nova decisão.":e.decision?e.decision.detail+" "+e.decision.target:e.intro,date:e.lastDate,story:e,status:e.status})),...(storyModel?.consequences?.boardLog||[]).map(x=>({...x,story:{status:x.phase==="board_opened"?(storyModel.consequences.board?.id===x.id?({active:"monitoring",resolved:"resolved",expired:"expired"}[storyModel.consequences.board.status]):"resolved"):x.phase==="board_resolved"?"resolved":"expired"}}))];
 }
 function storyReactions(){return storyEngine.reactions(storyModel).slice().reverse()}
@@ -219,17 +219,17 @@ function r16Match(){return storyMatches.find(m=>m.id===data?.factual?.next_match
 function r16Fact(){
  const m=r16Match();if(!m)return null;
  const side=m.side==="away"?"fora de casa":"em casa", outcome=m.gf>m.ga?"vence":m.gf<m.ga?"perde":"empata";
- return {id:"ocr_preview:"+m.id,class:"ocr_fact",title:"Inter "+outcome+" "+side,text:m.home+" "+m.homeGoals+"–"+m.awayGoals+" "+m.away+
+ return {id:"ocr_preview:"+m.id,class:"ocr_fact",match_id:m.id,title:"Inter "+outcome+" "+side,text:m.home+" "+m.homeGoals+"–"+m.awayGoals+" "+m.away+
  (m.mvp?". MVP candidato: "+m.mvp.name+" ("+num(m.mvp.rating,1)+").":".")+" Resultado lido dos prints; ainda não aplicado ao motor.",date:m.date};
 }
 function r16Question(){
  const m=r16Match();if(!m)return null;
  const question=(!r16Response && editorialContext(m)?.question)||(m.gf===m.ga?"Depois do empate, qual deve ser a prioridade para o próximo jogo?":m.gf>m.ga?"O que pretende manter depois desta vitória?":"Qual será a prioridade após este resultado?");
- return {id:"question:"+m.id+":post",class:"r16_question",title:question,text:editorialContext(m)?.context||"Pergunta editorial gerada pelo sistema a partir do resultado em prévia. Uma pergunta, sem inventar lances.",date:m.date};
+ return {id:"question:"+m.id+":post",class:"r16_question",match_id:m.id,title:question,text:editorialContext(m)?.context||"Pergunta editorial gerada pelo sistema a partir do resultado em prévia. Uma pergunta, sem inventar lances.",date:m.date};
 }
 function r16ResponseItem(){
  const m=r16Match(),q=r16Question();
- return m&&q&&r16Response?.match===m.id?{id:"response:"+m.id+":post",class:"r16_response",title:"Declaração do treinador após a R"+m.round,text:r16Response.text,date:m.date,question:q.title}:null;
+ return m&&q&&r16Response?.match===m.id?{id:"response:"+m.id+":post",class:"r16_response",match_id:m.id,title:"Declaração do treinador após a R"+m.round,text:r16Response.text,date:m.date,question:q.title}:null;
 }
 
 const continuous=()=>data?.flow?.continuous||{matches:[],batches:[],next_batch:"001",status:"awaiting"};
@@ -257,6 +257,35 @@ function cycleItems(){
 }
 const cycleLabels={pending:"EDITORIAL PENDENTE",accepted:"QWEN CONFIRMADO",rejected:"FALLBACK · SEM RETRY",attempted:"TENTATIVA REGISTRADA · FALLBACK",deterministic:"DETERMINÍSTICO",blocked:"REGISTRO BLOQUEADO"};
 const cycleMode=item=>item.editorial_source==="qwen_context"?"QWEN + CONTEXTO LOCAL · FICÇÃO":item.editorial_source==="qwen"?"QWEN · FICÇÃO":"LOCAL · FICÇÃO";
+function editorialMedia(item){
+ const md=globalThis.MLUMatchday;
+ const later=item.batch&&laterByBatch(item.batch);
+ const r16=!later&&((!!r16Match()&&item.match_id===r16Match().id)||item.class==="ocr_fact");
+ const legacy=!later&&!r16&&["fact","analysis"].includes(item.class);
+ if(!later&&!r16&&!legacy)return null;
+ const roles={"01_central":"Central pré-jogo","04_estatisticas":"Estatísticas","05_notas":"Notas e MVP","06_classificacao":"Classificação"};
+ const files=legacy?Object.keys(roles).map(role=>({role})):later?later.files:data.flow.ocr.files;
+ const role=md.evidenceRole(item,files);if(!role)return null;
+ const urls={"01_central":"central","04_estatisticas":"estatisticas","05_notas":"notas","06_classificacao":"classificacao"};
+ return {role,label:roles[role],url:legacy?"/evidencias/"+urls[role]+".webp":later?"/carreira-evidencias/"+later.batch+"/"+role:"/r16-evidencias/"+role};
+}
+function editorialCard(item){
+ const kind=globalThis.MLUMatchday.kind(item), c=item.class||"", response=/response/.test(c);
+ const type={match:"Partida",news:"Análise",press:"Coletiva",fans:"Torcida",board:"Diretoria",goal:"Compromisso",backstage:"Bastidores",market:"Mercado"}[kind];
+ const legacy=["fact","analysis","session_response","editorial_proposal"].includes(c);
+ const source=c==="fact"?"FATO · PRINT":kind==="match"?"PRÉVIA OCR · NÃO APLICADA":c==="analysis"?"INTERPRETAÇÃO":c==="qwen_editorial"||c==="editorial_reaction"?cycleMode(item):kind==="press"&&!response?"PAUTA EDITORIAL":"FICÇÃO · SANDBOX";
+ const route=["backstage","board","goal"].includes(kind)||c==="storylet"||c==="reaction"?"bastidores":kind==="press"?(item.batch?"coletiva/lote/"+item.batch:legacy?"coletiva":"coletiva/r16"):kind==="market"?"imprensa":item.batch?"partidas/lote/"+item.batch:legacy?"partidas/r15":"partidas/r16";
+ const media=editorialMedia(item);
+ const status=item.story?.status?narrativeStatus(item.story):"";
+ return '<article class="panel news-card md-type editorial-card '+(media?"hub-feature":"")+'" data-kind="'+kind+'" data-event-id="'+text(item.id)+'">'+
+ (media?'<a class="hub-evidence" href="#'+route+'"><img loading="lazy" alt="'+text(media.label)+' — captura do jogo" src="'+text(media.url)+'"><span>'+text(media.label)+' · evidência do jogo, não da narrativa</span></a>':"")+
+ '<div class="hub-news-body"><div class="editorial-masthead"><span>'+type+'</span>'+badge(source,kind==="match"?"fact":"proposal")+'</div><h2>'+text(item.title)+'</h2>'+
+ (response?'<blockquote class="editorial-quote">“'+text(item.text)+'”</blockquote>':'<p>'+text(item.text)+'</p>')+
+ (status?'<div class="editorial-status">'+text(status)+'</div>':"")+
+ (item.target?'<p class="small muted">Critério: '+text(item.target)+'</p>':"")+
+ (item.selection?'<details class="small"><summary>Enfoque editorial selecionado pelo Qwen</summary><p>'+text(item.selection)+' — '+text(item.selectionText)+'</p></details>':"")+
+ '<div class="source">'+date(item.date)+'</div>'+link(kind==="press"?"Ver coletiva":route==="bastidores"?"Acompanhar pauta":kind==="market"?"Ver imprensa":"Ver partida",route,"secondary small")+'</div></article>';
+}
 function cycleNewsCard(item){
  const route=item.batch?"partidas/lote/"+item.batch:"partidas/r16";
  const img=item.batch&&/^[0-9]{3}$/.test(item.batch)?"/carreira-evidencias/"+item.batch+"/04_estatisticas":"/r16-evidencias/04_estatisticas";
@@ -285,17 +314,17 @@ function targetCard(){
 function laterFact(m){
  const k=storyFor(m);if(!k)return null;
  const outcome=k.gf>k.ga?"vence":k.gf<k.ga?"perde":"empata";
- return {id:"ocr_preview:"+k.id,class:"continuous_fact",title:"Inter "+outcome+" "+(k.side==="away"?"fora de casa":"em casa"),text:k.home+" "+k.homeGoals+"–"+k.awayGoals+" "+k.away+(k.mvp?". MVP candidato: "+k.mvp.name+" ("+num(k.mvp.rating,1)+").":".")+(m.diagnostic?.visual_review?" Prévia com conferência visual, não aplicada.":" Prévia OCR não aplicada."),date:k.date,batch:m.batch,round:k.round};
+ return {id:"ocr_preview:"+k.id,class:"continuous_fact",match_id:k.id,title:"Inter "+outcome+" "+(k.side==="away"?"fora de casa":"em casa"),text:k.home+" "+k.homeGoals+"–"+k.awayGoals+" "+k.away+(k.mvp?". MVP candidato: "+k.mvp.name+" ("+num(k.mvp.rating,1)+").":".")+(m.diagnostic?.visual_review?" Prévia com conferência visual, não aplicada.":" Prévia OCR não aplicada."),date:k.date,batch:m.batch,round:k.round};
 }
 function laterQuestion(m){
  const k=storyFor(m);if(!k)return null;
  const t=(storyModel?.log||[]).find(x=>x.matchId===k.id&&["followup","reopened"].includes(x.phase)&&x.rule==="concede_at_most_one");
  const question=editorialContext(k)?.question||(t?(t.phase==="followup"?"A meta defensiva foi atingida no placar observado. O que pretende manter?":"A meta defensiva não foi atingida. Qual será a prioridade agora?"):(editorialCycle().questions[k.id]?.text||(k.gf>k.ga?"O que pretende manter depois da vitória?":k.gf<k.ga?"Qual será a prioridade após a derrota?":"Depois do empate, o que precisa ser priorizado?")));
- return {id:"question:"+k.id+":post",class:"continuous_question",title:question,text:editorialContext(k)?.context||"Pauta editorial baseada na prévia; não presume lances.",date:k.date,batch:m.batch,round:k.round};
+ return {id:"question:"+k.id+":post",class:"continuous_question",match_id:k.id,title:question,text:editorialContext(k)?.context||"Pauta editorial baseada na prévia; não presume lances.",date:k.date,batch:m.batch,round:k.round};
 }
 function laterResponse(m){
  const q=laterQuestion(m),r=nextResponses.find(x=>x.match===m.match_id);
- return q&&r?{id:"response:"+m.match_id+":post",class:"continuous_response",title:"Declaração do treinador após a R"+m.round,text:r.text,date:m.date,batch:m.batch,round:m.round,question:null}:null;
+ return q&&r?{id:"response:"+m.match_id+":post",class:"continuous_response",match_id:m.match_id,title:"Declaração do treinador após a R"+m.round,text:r.text,date:m.date,batch:m.batch,round:m.round,question:null}:null;
 }
 function laterEditorial(){
  return laterMatches().slice().reverse().flatMap(m=>[laterFact(m),laterResponse(m)||laterQuestion(m)].filter(Boolean));
@@ -647,14 +676,16 @@ function recentMatches(){
 function mainView(){
  const r=data.factual.pending_match,n=data.factual.next_match,s=r.standings,f=data.editorial.items[0],q=data.editorial.items[1],p=partial();
  const latest=laterMatches().at(-1), match=latest?storyFor(latest):r16Match();
- const image=latest?"/carreira-evidencias/"+latest.batch+"/04_estatisticas":"/r16-evidencias/04_estatisticas";
+ const files=latest?latest.files:data.flow.ocr.files, coverRole=["01_central","04_estatisticas","05_notas"].find(role=>files?.some(f=>f.role===role));
+ const image=coverRole?(latest?"/carreira-evidencias/"+latest.batch+"/":"/r16-evidencias/")+coverRole:null;
  const cover=globalThis.MLUMatchday?.cover(match,"Última partida · prévia OCR",image,latest?"#"+batchRoute(latest):"#partidas/r16")||"";
  return cover+(match?latestStandings(latest,p,s)+journey():'')+(match?'<details class="panel hub-support"><summary>Revisões anteriores e diagnóstico</summary>':'')+'<div class="two-col hero-grid">'+
  '<section class="panel result-hero" aria-label="Resultado da R15 em revisão"><div class="hero-top"><span class="match-label">RODADA '+r.round+' / FIM DE JOGO</span>'+badge("EM REVISÃO","pending neutral")+'</div><h2>Inter empata em casa</h2><div class="score numeric" aria-label="Placar '+text(score(r))+'">'+text(score(r))+'</div><div class="match-teams">'+text(r.home)+' × '+text(r.away)+'</div><div class="match-date">'+date(r.date)+'  •  resultado confirmado pelos prints</div><div class="hero-foot">'+link("Revisar partida","partidas/r15")+'<span class="mvp-inline">MVP &nbsp; '+text(r.mvp.name)+' &nbsp; '+num(r.mvp.rating,1)+'</span></div></section>'+
  (p?r16Hero(p,true):'<section class="panel next-hero" aria-label="Próximo jogo"><div class="panel-title"><h2>Próximo jogo</h2>'+badge("FORA DE CASA","away")+'</div><div class="next-name">'+text(n.home)+'</div><div class="next-opponent">× '+text(n.away)+'</div><p class="next-time">'+date(n.date)+'  •  '+text(n.time.replace(":00","h"))+'  •  Rodada '+n.round+'</p><p class="next-note">Agenda R15; confirmar na Central da R16.</p>'+link("Ver pré-jogo","partidas")+'</section>')+'</div>'+
  (match?'</details>':latestStandings(latest,p,s)+journey())+
  '<div class="two-col"><div class="stack"><div><h2 class="section-title">O que acontece no clube</h2><p class="section-subtitle">Fatos, análise e narrativa identificados pela origem.</p></div>'+
- cycleItems().filter(x=>x.class==="qwen_editorial").slice(0,1).map(cycleNewsCard).join("")+
+ (globalThis.MLUMatchday?.highlights?globalThis.MLUMatchday.highlights(editorialItems()).map(editorialCard).join("")+link("Todas as notícias","imprensa","secondary small"):
+( cycleItems().filter(x=>x.class==="qwen_editorial").slice(0,1).map(cycleNewsCard).join("")+
  cycleItems().filter(x=>x.class==="editorial_reaction").slice(0,1).map(cycleNewsCard).join("")+
  (latest?laterPressCard(laterFact(latest))+laterPressCard(laterResponse(latest)||laterQuestion(latest)):"")+
  (r16Fact()?'<article class="panel news-card">'+badge("PRÉVIA OCR · R16","analysis-tone")+'<h3>'+text(r16Fact().title)+'</h3><p>'+text(r16Fact().text)+'</p><div class="actions">'+link("Revisar R16","partidas/r16","secondary small")+link(r16ResponseItem()?"Rever coletiva R16":"Coletiva R16","coletiva/r16","secondary small")+'</div></article>':"")+
@@ -662,7 +693,7 @@ function mainView(){
  '<article class="panel news-card">'+badge("FATO • PRINT","fact")+'<h3>'+text(f.title)+'</h3><p>'+text(f.text)+'</p><div class="source">21 jun • R15 • autores dos gols não informados</div></article>'+
  '<article class="panel news-card">'+badge("ANÁLISE • INTERPRETAÇÃO","analysis-tone")+'<h3>'+text(data.flow.analysis.title)+'</h3><p>'+text(data.flow.analysis.text)+'</p><div class="actions">'+link("Ver estatísticas","partidas/r15","secondary small")+'</div></article>'+
  (session.response?'<article class="panel news-card">'+badge("COLETIVA • FICÇÃO DA SESSÃO","proposal")+'<h3>'+text(responseItem().title)+'</h3><p class="quote-text">“'+text(responseItem().text)+'”</p><div class="actions">'+link("Ver coletiva","coletiva")+link("Ver imprensa","imprensa","secondary small")+'</div></article>':
- '<article class="panel news-card">'+badge("PAUTA • NÃO REGISTRADA","proposal")+'<h3>'+text(q.title)+'</h3><p>'+text(q.text)+'</p><div class="actions">'+link("Ver coletiva","coletiva")+'</div></article>')+
+ '<article class="panel news-card">'+badge("PAUTA • NÃO REGISTRADA","proposal")+'<h3>'+text(q.title)+'</h3><p>'+text(q.text)+'</p><div class="actions">'+link("Ver coletiva","coletiva")+'</div></article>')))+
  recentMatches()+'</div>'+
  '<div class="stack hub-side">'+storySummary()+targetCard()+narrativeIndicators()+continuousPanel()+cyclePanel()+officialIndicators()+'</div></div>';
 }
@@ -733,9 +764,9 @@ function filterControls(which,items,active){
 }
 function pressView(){
  const rawItems=editorialItems();
- const items=(globalThis.MLUMatchday?.chronology(rawItems)||rawItems).filter(x=>feedFilter==="all"||x.class===feedFilter||(feedFilter==="fact"&&["ocr_fact","continuous_fact"].includes(x.class))||(feedFilter==="editorial_proposal"&&["r16_question","continuous_question","qwen_editorial"].includes(x.class))||(feedFilter==="session_response"&&["r16_response","continuous_response"].includes(x.class))||(feedFilter==="storylet"&&x.class==="reaction")||(feedFilter==="torcida"&&x.class==="editorial_reaction"));
- return filterControls("feed",[["all","Todos"],["fact","Fatos"],["analysis","Análise"],["editorial_proposal","Pautas"],["session_response","Coletiva"],["storylet","Bastidores"],["torcida","Torcida"]],feedFilter)+
- '<div class="feed-list">'+(items.length?items.map(item=>["qwen_editorial","editorial_reaction"].includes(item.class)?cycleNewsCard(item):item.class.startsWith("continuous_")?laterPressCard(item):item.class==="reaction"?'<article class="panel news-card" data-event-id="'+text(item.id)+'">'+badge("REPERCUSSÃO • FICÇÃO","proposal")+'<h2>'+text(item.title)+'</h2><p>'+text(item.text)+'</p><p class="small muted">Critério narrativo: '+text(item.target)+'</p><div class="source">'+date(item.date)+' • consequência da decisão</div>'+link("Ver bastidores","bastidores","secondary small")+'</article>':item.class==="storylet"?'<article class="panel news-card" data-event-id="'+text(item.id)+'">'+badge("BASTIDORES • FICÇÃO","proposal")+'<h2>'+text(item.title)+'</h2><p>'+text(item.text)+'</p><div class="source">'+date(item.date)+' · '+text(narrativeStatus(item.story))+'</div>'+link("Ver acontecimento","bastidores","secondary small")+'</article>':item.class==="ocr_fact"?'<article class="panel feed-feature" data-event-id="'+text(item.id)+'"><button type="button" class="feed-img" data-r16-screen="04_estatisticas" aria-label="Abrir estatísticas R16"><img src="/r16-evidencias/04_estatisticas" alt="Captura real das estatísticas R16"></button><div class="feed-content">'+badge("PRÉVIA OCR • NÃO APLICADA","analysis-tone")+'<h2>'+text(item.title)+'</h2><p>'+text(item.text)+'</p>'+link("Ver partida","partidas/r16","secondary small")+'</div></article>':["r16_question","r16_response"].includes(item.class)?'<article class="panel news-card" data-event-id="'+text(item.id)+'">'+badge(item.class==="r16_question"?"PAUTA EDITORIAL R16":"COLETIVA R16 • FICÇÃO","proposal")+'<h2>'+text(item.title)+'</h2><p>'+text(item.text)+'</p>'+link("Ver coletiva R16","coletiva/r16","secondary small")+'</article>':item.class==="fact"?
+ const items=(globalThis.MLUMatchday?.chronology(rawItems)||rawItems).filter(x=>feedFilter==="all"||x.class===feedFilter||(feedFilter==="fact"&&["ocr_fact","continuous_fact"].includes(x.class))||(feedFilter==="editorial_proposal"&&["r16_question","continuous_question","qwen_editorial"].includes(x.class))||(feedFilter==="session_response"&&["r16_response","continuous_response"].includes(x.class))||(feedFilter==="storylet"&&x.class==="reaction")||(feedFilter==="torcida"&&x.class==="editorial_reaction")||(feedFilter==="diretoria"&&globalThis.MLUMatchday?.kind(x)==="board")||(feedFilter==="mercado"&&globalThis.MLUMatchday?.kind(x)==="market"));
+ return filterControls("feed",[["all","Todos"],["fact","Fatos"],["analysis","Análise"],["editorial_proposal","Pautas"],["session_response","Coletiva"],["storylet","Bastidores"],["torcida","Torcida"],["diretoria","Diretoria"],...(rawItems.some(x=>globalThis.MLUMatchday?.kind(x)==="market")?[["mercado","Mercado"]]:[])],feedFilter)+
+ '<div class="feed-list">'+(items.length?items.map(item=>globalThis.MLUMatchday?.evidenceRole?editorialCard(item):["qwen_editorial","editorial_reaction"].includes(item.class)?cycleNewsCard(item):item.class.startsWith("continuous_")?laterPressCard(item):item.class==="reaction"?'<article class="panel news-card" data-event-id="'+text(item.id)+'">'+badge("REPERCUSSÃO • FICÇÃO","proposal")+'<h2>'+text(item.title)+'</h2><p>'+text(item.text)+'</p><p class="small muted">Critério narrativo: '+text(item.target)+'</p><div class="source">'+date(item.date)+' • consequência da decisão</div>'+link("Ver bastidores","bastidores","secondary small")+'</article>':item.class==="storylet"?'<article class="panel news-card" data-event-id="'+text(item.id)+'">'+badge("BASTIDORES • FICÇÃO","proposal")+'<h2>'+text(item.title)+'</h2><p>'+text(item.text)+'</p><div class="source">'+date(item.date)+' · '+text(narrativeStatus(item.story))+'</div>'+link("Ver acontecimento","bastidores","secondary small")+'</article>':item.class==="ocr_fact"?'<article class="panel feed-feature" data-event-id="'+text(item.id)+'"><button type="button" class="feed-img" data-r16-screen="04_estatisticas" aria-label="Abrir estatísticas R16"><img src="/r16-evidencias/04_estatisticas" alt="Captura real das estatísticas R16"></button><div class="feed-content">'+badge("PRÉVIA OCR • NÃO APLICADA","analysis-tone")+'<h2>'+text(item.title)+'</h2><p>'+text(item.text)+'</p>'+link("Ver partida","partidas/r16","secondary small")+'</div></article>':["r16_question","r16_response"].includes(item.class)?'<article class="panel news-card" data-event-id="'+text(item.id)+'">'+badge(item.class==="r16_question"?"PAUTA EDITORIAL R16":"COLETIVA R16 • FICÇÃO","proposal")+'<h2>'+text(item.title)+'</h2><p>'+text(item.text)+'</p>'+link("Ver coletiva R16","coletiva/r16","secondary small")+'</article>':item.class==="fact"?
  '<article class="panel feed-feature" data-event-id="'+text(item.id)+'"><button type="button" class="feed-img" data-evidence="4" aria-label="Abrir print das notas"><img src="/evidencias/notas.webp" alt="Captura original das notas da R15"></button><div class="feed-content">'+badge("FATO • PRINT","fact")+'<h2>'+text(item.title)+'</h2><p>'+text(item.text)+'</p><div class="source">'+date(item.date)+' • R15 • imagem de evidência</div><div class="actions">'+link("Ver partida","partidas/r15","secondary small")+'</div></div></article>':
  '<article class="panel news-card" data-event-id="'+text(item.id)+'">'+badge(item.class==="analysis"?"ANÁLISE • INTERPRETAÇÃO":item.class==="session_response"?"COLETIVA • FICÇÃO DA SESSÃO":session.response?"PAUTA RESPONDIDA NA SESSÃO":session.deferred?"PAUTA ADIADA":"PAUTA EDITORIAL • PRÉVIA",item.class==="analysis"?"analysis-tone":"proposal")+'<h2>'+text(item.title)+'</h2><p class="quote-text">'+(item.class==="session_response"?"“"+text(item.text)+"”":text(item.text))+'</p>'+
  (item.class==="session_response"?'<p class="small muted">Resposta escrita pelo operador na função de treinador. '+text(item.question)+'</p>':"")+'<div class="actions">'+link(item.class==="analysis"?"Ver estatísticas":item.class==="session_response"||session.response?"Rever coletiva":"Responder na coletiva",item.class==="analysis"?"partidas/r15":"coletiva",item.class==="analysis"?"secondary":"")+'</div></article>').join(""):'<div class="panel empty-state"><h2>Nenhum item neste filtro</h2><p>As publicações aparecem quando há conteúdo para esta categoria.</p>'+link("Abrir coletiva","coletiva","secondary")+'</div>')+'</div>'+

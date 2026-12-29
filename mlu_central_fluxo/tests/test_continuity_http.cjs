@@ -41,8 +41,13 @@ async function boot(){
  A.equal(b.run("editorialItems().filter(x=>x.class==='continuous_response').length"),1);
  A.equal(b.run("laterQuestion(laterMatches().at(-1)).title"),question);
  A.ok(b.html().includes("meta em aberto"));
+ A.ok(b.html().includes('data-kind="match"'));A.ok(b.html().includes('data-kind="press"'));
+ A.ok(b.html().includes("editorial-quote"));
+ A.ok(b.run("editorialCard(laterFact(laterMatches().at(-1))).includes('/carreira-evidencias/001/04_estatisticas')"));
+ A.ok(b.run("!editorialCard(laterResponse(laterMatches().at(-1))).includes('<img')"));
  await b.go("historico");A.ok(b.html().includes("TESTE - nova coletiva de continuidade."));
  await b.go("central");A.ok(b.html().includes("Carreira contínua")); A.ok(b.html().includes("Impacto narrativo")); A.ok(b.html().includes("Indicadores oficiais")); A.ok(b.html().includes("meta em aberto")); A.ok(b.html().includes("TESTE - nova coletiva de continuidade."));
+ A.ok(b.html().includes("Todas as notícias"));A.ok((b.html().match(/class="panel news-card md-type editorial-card/g)||[]).length<=5);
  A.ok(b.run("recentMatches().includes('partidas/lote/001')"));
  A.ok(b.run("latestStandings(laterMatches().at(-1),partial(),{}).includes('R19 OCR')"));
  A.ok(b.run("laterPressCard(laterFact(laterMatches().at(-1))).includes('/carreira-evidencias/001/04_estatisticas')"));

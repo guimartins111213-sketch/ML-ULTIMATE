@@ -55,7 +55,7 @@ def main():
     repo=Path(__file__).resolve().parents[1]
     source=repo/"mlu_central_fluxo"
     origins=[json.loads(read(repo/"tools"/name)) for name in (
-        "manifest_base.json","manifest_ciclo_712c.json","manifest_ciclo_f420.json","manifest_ciclo_2145.json","manifest_ciclo_bd47.json","manifest_ciclo_7d8d.json")]
+        "manifest_base.json","manifest_ciclo_712c.json","manifest_ciclo_f420.json","manifest_ciclo_2145.json","manifest_ciclo_bd47.json","manifest_ciclo_7d8d.json","manifest_ciclo_44e3.json")]
     new=json.loads(read(source/"MANIFEST.json"))
     current=json.loads(read(target/"MANIFEST.json"))
     # Each destination has its own rollback, leaving older backups intact.
