@@ -26,6 +26,10 @@ class Cycle(unittest.TestCase):
         before=F.path_for(self.base,self.m).read_bytes();view=F.project(self.base,C,self.view)
         self.assertEqual(view['summary'],{'games':1,'wins':0,'draws':0,'losses':1,'points':0,'gf':1,'ga':2})
         self.assertEqual(len(view['items']),2);self.assertEqual(view['attempts'],1)
+        for item in view['items']:
+            self.assertEqual({k:item[k] for k in ('focus','tone','reaction')},{k:r['selection'][k] for k in ('focus','tone','reaction')})
+        self.assertEqual(self.calls[0]['format'],F.contract(self.m))
+        self.assertIn('public_context',json.loads(self.calls[0]['messages'][1]['content']))
         self.assertEqual(F.path_for(self.base,self.m).read_bytes(),before);self.assertEqual(len(self.calls),1)
     def test_disabled_does_not_call(self):
         self.assertEqual(self.process(False)['status'],'deterministic')

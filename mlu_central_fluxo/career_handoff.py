@@ -113,7 +113,7 @@ def project(journal,view):
                 last=max(prior,key=lambda r:r["date"])
                 c["context"]="Na conversa anterior deste interlocutor ("+last["date"]+"), ficou registrada a decisão: "+CHOICES[last["kind"]][last["choice"]]+"."
                 if last.get("answer"):
-                    q=I.followup(last["answer"])
+                    q=I.followup(last["answer"],a)
                     if q:c["question"]=q
             cases.append({**c,"status":"open"});continue
         r=saved[k];cases.append({**c,"status":"monitoring","decision":CHOICES[r["kind"]][r["choice"]],"answer":r.get("answer","")})

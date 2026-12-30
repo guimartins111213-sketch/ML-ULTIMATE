@@ -177,6 +177,9 @@ def dialogue_candidates(view,key):
                     "context":"Resultados recentes: "+trend+" (V/E/D) · R"+str(m["round"])+". Cena inteiramente simulada.",
                     "anchor":m["date"],"anchor_match":m["id"],"source":m["source"],"audience":audience,
                     "personality":person["style"],"choices":{**CHOICES},"severity_base":severity,"half_life":half,"public":public}
+        # Suppress only later routine slots in stable form. Keep all candidate
+        # identities and historically saved decisions, including skipped slots.
+        catalog[k]["quiet"]=not rare and count>=2 and len(set(trend))==1 and (trend=="VVV" or count%2==1) and trend!="DDD"
         last=m["date"];last_index=i
     return games,catalog
 
@@ -224,10 +227,21 @@ def project(view,rows,key):
                              "choices":{x:y for x,y in CHOICES.items() if x!="commit"},"parent":k,"rare":False}
     # All opportunities derive from immutable results. An expired unanswered scene is
     # never counted as a failure and creates no pressure.
+    from bisect import bisect_left
+    from collections import defaultdict
+    history=defaultdict(list)
+    for x in saved.values():
+        actor_id=catalog.get(x["case"],{}).get("actor",{}).get("id")
+        if actor_id:history[actor_id].append(x)
+    for items in history.values():items.sort(key=lambda r:r["date"])
+    dates={who:[r["date"] for r in items] for who,items in history.items()}
     for k,c in catalog.items():
         r=saved.get(k);a=age(now,c["anchor"])
         recent=sum(m["date"]>c["anchor"] for m in games)
         severity=round(c["severity_base"]*2**(-a/c["half_life"]),2)
+        who=c["actor"]["id"];end=bisect_left(dates.get(who,[]),r["date"] if r else c["anchor"])
+        previous=history[who][max(0,end-8):end]
+        reference=I.interpret(previous[-1].get("answer","")) if previous else None
         if r:
             choice=CHOICES[r["choice"]]
             reply=r.get("answer","")
@@ -236,32 +250,36 @@ def project(view,rows,key):
             feed.append(card(k,"decision",c,r["date"],"Conversa do treinador: "+r["title"],
                              choice+" · FICÇÃO",private=private))
             if reply:
-                feed.append({**card(k,"answer",c,r["date"],"Resposta do treinador: "+r["title"],reply,private=private,kind="dialogue_response"),"interpretation":I.interpret(reply)})
+                feed.append({**card(k,"answer",c,r["date"],"Resposta do treinador: "+r["title"],reply,private=private,kind="dialogue_response"),"interpretation":{**I.interpret(reply),"relation":I.compare(I.interpret(reply),reference)}})
             result=evaluated.get(k)
             if result and result["status"]=="monitoring":
                 active[k]={**c,"status":"monitoring","decision":choice,"answer":reply,"progress":result["progress"],"severity":severity}
             elif not result:
                 feed.append(card(k,"response",c,r["date"],"Repercussão da conversa",
-                                 "Resposta registrada ("+I.summary(reply)+"). A pauta fica encerrada sem meta esportiva verificável assumida; não há avaliação de sentimento real.",private=private,
+                                 I.reaction(reply,c["actor"],r["choice"],reference)+" Repercussão fictícia; sem nova meta esportiva.",private=private,
                                  kind="storylet" if private else "editorial_reaction"))
+            continue
+        if c.get("quiet") and not c.get("parent"):
             continue
         if recent>=2 or a>=2*c["half_life"]:
             expiry=next((m["date"] for i,m in enumerate([x for x in games if x["date"]>c["anchor"]]) if i>=1 or age(m["date"],c["anchor"])>=2*c["half_life"]),now)
             feed.append(card(k,"expired",c,expiry,"Pauta perdeu prioridade: "+c["title"],
                              "Cena simulada não respondida; nenhuma penalidade ou compromisso assumido.",private=not c["public"]))
             continue
-        previous=sorted((x for x in saved.values() if x["case"]!=k and x["date"]<c["anchor"] and catalog.get(x["case"],{}).get("actor",{}).get("id")==c["actor"]["id"]),key=lambda r:r["date"])
+        match=next(m for m in games if m["id"]==c["anchor_match"])
+        relation=I.compare(reference,I.interpret(previous[-2].get("answer",""))) if len(previous)>=2 else "none"
+        question=I.followup(reference,c["actor"],match["opponent"],relation,match["round"]) if reference else None
         if previous:
             prior=previous[-1];reference=prior.get("answer") or CHOICES[prior["choice"]]
             if len(reference)>180:reference=reference[:177]+"…"
-            c={**c,"context":c["context"]+" Na conversa anterior deste interlocutor ("+prior["date"]+"), ficou registrada a posição: "+reference+". "+(I.followup(prior.get("answer","")) or "Nenhuma promessa implícita é inferida.")}
+            c={**c,"context":c["context"]+" Na conversa anterior deste interlocutor ("+prior["date"]+"), ficou registrada a posição: "+reference+". "+("A posição anterior serve de referência; nenhuma promessa implícita é inferida.")}
         prior_score=relationship_score([x for x in signals if x[1]<c["anchor"]],c["anchor"],c["actor"]["id"])
         # One natural follow-up, not a second generic question. Specific reopened
         # commitment prompts take precedence over lexical memory.
-        if not c.get("parent") and not c.get("rare") and previous and I.followup(previous[-1].get("answer","")):
-            c={**c,"detail":I.followup(previous[-1]["answer"])}
+        if not c.get("parent") and not c.get("rare") and question:
+            c={**c,"detail":question}
         elif not c.get("parent") and not c.get("rare") and prior_score<=-.3:
-            c={**c,"detail":"Na nossa conversa anterior, o compromisso ficou em aberto. Com o resultado frente a "+next(m["opponent"] for m in games if m["id"]==c["anchor_match"])+", qual critério você considera realista?"}
+            c={**c,"detail":"Após a avaliação anterior, e com o resultado frente a "+next(m["opponent"] for m in games if m["id"]==c["anchor_match"])+", qual critério você considera realista?"}
         elif not c.get("parent") and not c.get("rare") and prior_score>=.3:
             c={**c,"detail":"Já temos uma posição anterior registrada. Que critério você pretende manter nos próximos resultados?"}
         active[k]={**c,"status":"open","severity":severity}

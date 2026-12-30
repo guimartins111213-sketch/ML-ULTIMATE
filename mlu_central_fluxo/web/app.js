@@ -253,7 +253,8 @@ function cycleItems(){
    const status=editorialCycle().matches.find(x=>x.match_id===m.id)?.status||"deterministic";
    return [["qwen_editorial",c.title,c.text],["editorial_reaction",c.reaction,c.fan]].map(([kind,title,body])=>{
      const id=kind+":"+m.id, old=byId.get(id), qwen=old?.editorial_source==="qwen";
-     return {id,class:kind,match_id:m.id,date:m.date,batch,origin:"fiction",title,text:body,
+     return {id,class:kind,match_id:m.id,date:m.date,batch,origin:"fiction",title:qwen&&kind==="qwen_editorial"?old.title:title,
+       text:qwen?body+" "+(kind==="editorial_reaction"?old.text:({"defesa":"A pauta selecionada destaca a organização defensiva.","ataque":"A pauta selecionada destaca a produção ofensiva.","regularidade":"A pauta selecionada destaca a regularidade.","equilibrio":"A pauta selecionada destaca o equilíbrio coletivo.","resultado":"A pauta selecionada destaca o placar observado."}[old.focus]||"")):body,
        ...(qwen?{selection:old.title,selectionText:old.text}:{}),source_refs:c.source_refs,
        editorial_source:qwen?"qwen_context":"deterministic",editorial_status:old?.editorial_status||status};
    });
@@ -336,7 +337,9 @@ function laterFact(m){
 }
 function priorCollective(k){
  if(storySuspended)return null;
- const i=storyMatches.findIndex(m=>m.id===k.id),prev=storyMatches[i-1];if(!prev)return null;
+ const i=storyMatches.findIndex(m=>m.id===k.id);if(i<1)return null;
+ const prev=storyMatches.slice(Math.max(0,i-5),i).reverse().find(m=>m.date<k.date&&([r16Response,...nextResponses].some(x=>x?.match===m.id)||(data.factual.pending_match.match_id===m.id&&session.response)));
+ if(!prev)return null;
  const r=[r16Response,...nextResponses].find(x=>x?.match===prev.id);
  const earlier=r||((data.factual.pending_match.match_id===prev.id&&session.response)?{text:session.response.text}:null);
  return earlier?{round:prev.round,text:earlier.text.length>180?earlier.text.slice(0,177)+"…":earlier.text,interpretation:(data.statement_memory||[]).find(x=>x.id===prev.id)?.interpretation}:null;
@@ -345,7 +348,9 @@ function laterQuestion(m){
  const k=storyFor(m);if(!k)return null;
  const t=(storyModel?.log||[]).find(x=>x.matchId===k.id&&["followup","reopened"].includes(x.phase)&&x.rule==="concede_at_most_one");
  const prior=priorCollective(k);
- const follow=prior?.interpretation?.uncertain?null:({critique:"O que mudou desde a sua avaliação crítica?",praise:"O que pretende manter após o reconhecimento anterior?",justification:"O contexto que apresentou na última coletiva ainda se aplica?",commitment:"Como pretende acompanhar o compromisso declarado?",promise:"Como pretende transformar a declaração em ações acompanháveis?",opinion:"O resultado recente mudou a sua avaliação?",intention:"Como avalia a continuidade da intenção declarada?"}[["commitment","promise","critique","praise","justification","opinion","intention"].find(t=>prior?.interpretation?.types?.includes(t))]);
+ const intent=prior?.interpretation,topic=intent?.topics?.[0];
+ const subject={defesa:"a organização defensiva",ataque:"a produção ofensiva",elenco:"o acompanhamento do elenco",resultado:"os resultados",mercado:"o planejamento do elenco",continuidade:"a continuidade do trabalho"}[topic];
+ const follow=intent?.uncertain?null:intent?.relation==="possible_revision"?"O que motivou a revisão da sua posição anterior?":subject?("Diante do "+(k.gf>k.ga?"resultado positivo":k.gf<k.ga?"resultado negativo":"empate")+", "+(k.round%2?"como revê ":"o que pretende acompanhar sobre ")+subject+"?"):({critique:"O que mudou desde a sua avaliação crítica?",praise:"O que pretende manter após o reconhecimento anterior?",justification:"O contexto que apresentou na última coletiva ainda se aplica?",commitment:"Como pretende acompanhar o compromisso declarado?",promise:"Como pretende transformar a declaração em ações acompanháveis?",opinion:"O resultado recente mudou a sua avaliação?",intention:"Como avalia a continuidade da intenção declarada?"}[["commitment","promise","critique","praise","justification","opinion","intention"].find(t=>prior?.interpretation?.types?.includes(t))]);
  const question=t?(t.phase==="followup"?"A meta defensiva foi atingida no placar observado. O que pretende manter?":"A meta defensiva não foi atingida. Qual será a prioridade agora?"):(follow||editorialContext(k)?.question||editorialCycle().questions[k.id]?.text||(k.gf>k.ga?"O que pretende manter depois da vitória?":k.gf<k.ga?"Qual será a prioridade após a derrota?":"Depois do empate, o que precisa ser priorizado?"));
  return {id:"question:"+k.id+":post",class:"continuous_question",match_id:k.id,title:question,text:(editorialContext(k)?.context||"Pauta editorial baseada na prévia; não presume lances.")+(prior?" Na coletiva anterior (R"+prior.round+"), você declarou: “"+prior.text+"”. A imprensa pede continuidade ou revisão da sua posição, sem presumir promessa.":""),date:k.date,batch:m.batch,round:k.round};
 }

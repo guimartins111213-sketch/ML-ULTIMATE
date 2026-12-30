@@ -22,6 +22,37 @@ class Intelligence(unittest.TestCase):
         self.assertNotIn("promise",I.interpret("Não prometo uma vitória.")["types"])
         self.assertNotIn("commitment",I.interpret("Se vencer, me comprometo com a meta.")["types"])
         self.assertIsNone(I.interpret("Vamos trabalhar para vencer.")["goal"])
+    def test_context_and_campaign_diversity(self):
+        a=I.interpret("Vou manter o esquema. A defesa merece atenção.")
+        b=I.interpret("Vou mudar o esquema. Precisamos melhorar a defesa.")
+        self.assertEqual(I.compare(b,a),"possible_revision")
+        self.assertIsNone(b["goal"])
+        for phrase in ("Não vou mudar o esquema.", "Talvez vou mudar o esquema.", "Ele disse: vou mudar o esquema."):
+            self.assertNotEqual(I.compare(I.interpret(phrase),a),"possible_revision")
+        actors=[D.actor("Imprensa"),D.actor("Imprensa",2),D.actor("Diretoria",club="Internacional"),D.actor("Torcida"),D.actor("Comissão técnica",player="Jogador fictício")]
+        self.assertEqual(len(set(I.followup(b,x,"Adversário fictício") for x in actors)),5)
+        self.assertIsNone(I.followup("Se possível, prometo melhorar a defesa."))
+        for outcomes in ("V"*36,"D"*36,"E"*36,"VEDDVVEED"*4):
+            games=[{"id":f"g{i}","source":f"test:{i}","round":i+1,"date":str(date(2030,1,1)+timedelta(days=i*4)),
+                    "result":r,"gf":int(r=="V"),"ga":int(r=="D"),"opponent":f"Fictício {i}"} for i,r in enumerate(outcomes)]
+            with patch.object(D,"results",return_value=games):
+                catalog=D.dialogue_candidates({},H.key)[1]
+                projected=D.project({},[],H.key)
+                self.assertEqual(projected["delta"],dict.fromkeys(D.KEYS,0))
+                self.assertFalse(projected["evaluations"])
+                self.assertEqual(len(catalog),12)
+                ids=[r["id"] for r in projected["feed"]]
+                self.assertEqual(len(ids),len(set(ids)))
+                self.assertGreater(len(set(r["title"] for r in projected["feed"])),1)
+                if outcomes[0] in "VE" and len(set(outcomes))==1:
+                    quiet=next(c for c in catalog.values() if c["quiet"])
+                    self.assertFalse(any(x.startswith(quiet["id"]+":") for x in ids))
+                    saved={"case":quiet["id"],"kind":"dialogue","choice":"free","date":quiet["anchor"],"title":"Conversa anterior","answer":"Vou manter o esquema."}
+                    self.assertTrue(any(r["id"]==quiet["id"]+":answer" for r in D.project({},[saved],H.key)["feed"]))
+                if len(set(outcomes))==1 and outcomes[0]=="D":
+                    self.assertFalse(any(c["quiet"] for c in catalog.values()))
+                self.assertEqual(projected,D.project({},[],H.key))
+
     def test_continuity_context_and_objectives(self):
         with tempfile.TemporaryDirectory() as td:
             base=Path(td)/"central";base.mkdir();v,_=base_view()
@@ -56,7 +87,7 @@ class Intelligence(unittest.TestCase):
             m=F.accepted_matches(v)[-1]
             context=I.editorial_context(base,v,m)
             self.assertEqual(context,[{"source":"collective","types":["critique","justification"]},{"source":"dialogue","types":["promise"]}])
-            packet=F.payload(m,context);data=json.loads(packet["messages"][1]["content"])
+            brief=I.editorial_brief(base,v,m);self.assertEqual(sum(brief["form"].values()),5);packet=F.payload(m,context,brief);data=json.loads(packet["messages"][1]["content"])
             self.assertEqual(packet["format"],F.contract(m))
             self.assertEqual(data["prior_statement_categories"],context)
             self.assertNotIn("Informação privada",json.dumps(packet,ensure_ascii=False))
