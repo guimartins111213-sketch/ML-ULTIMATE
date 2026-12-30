@@ -61,6 +61,34 @@ class Inbox(unittest.TestCase):
         self.assertEqual(p["matches"][0]["diagnostic"]["missing_fields"]["goals"],None)
         with self.assertRaises(HTTPError):self.post("revisao",json.dumps(b).encode())
         with self.assertRaises(HTTPError):self.post("processar",b"{}") # no available head
+    def test_year_transition_requires_evidence(self):
+        before=C.project_reference(self.base)
+        script="""const S=require('./web/storylets.js'),M=require('./web/narrative_memory.js'),fs=require('fs');const v=JSON.parse(fs.readFileSync(0,'utf8')),ms=S.snapshots(v);console.log(M.encode(M.context(v,ms),S.fresh(ms),{...M.empty(),response16:{match:ms.at(-1).id,text:'Teste de memória anterior'}},ms,S,'Internacional:2027'));"""
+        raw=subprocess.check_output(["node","-e",script],input=json.dumps(before),text=True,cwd=self.base).strip()
+        diary=self.lab/"mlu_sandbox_narrativa/diario_c_v2.json";diary.parent.mkdir()
+        diary.write_text(json.dumps({"raw":raw}));pin=diary.read_bytes()
+        fixture(self.lots/"001",35,"2027-12-23","Internacional","Clube fictício A",1,0)
+        fixture(self.lots/"002",1,"2028-01-04","Internacional","Clube fictício B",1,0)
+        fixture(self.lots/"003",2,"2028-01-08","Internacional","Clube fictício C",0,0)
+        v=self.view();self.assertEqual(len(v["matches"]),1)
+        row=v["batches"][1];self.assertEqual(row["status"],"review")
+        self.assertEqual([f["id"] for f in row["required_review"]],["01_central:date"])
+        b={"batch":"002","report_sha256":row["review_source_sha256"],"confirmed":True,"values":{"01_central:date":"2029-01-04"}}
+        with self.assertRaises(HTTPError):self.post("revisao",json.dumps(b).encode())
+        b["values"]["01_central:date"]="2028-01-04"
+        with self.post("revisao",json.dumps(b).encode()) as r:self.assertTrue(json.load(r)["saved"])
+        v=self.view();self.assertEqual([m["round"] for m in v["matches"]],[35,1,2])
+        self.assertEqual([m["status"] for m in v["matches"]],["ocr_partial"]*3)
+        self.assertEqual([m["date"] for m in v["matches"]],["2027-12-23","2028-01-04","2028-01-08"])
+        import server_replay
+        after=C.project_reference(self.base)
+        self.assertEqual(after["career"]["season"],before["career"]["season"])
+        self.assertEqual(after["integrity"]["revision"],4)
+        server_replay.verify(raw,after,self.base)
+        self.assertEqual(diary.read_bytes(),pin)
+        with urlopen(self.url+"/api/career") as r:hub=json.load(r)
+        self.assertEqual(hub["handoff"]["trajectory"]["year"],"2028")
+        self.assertTrue(any(x["title"]=="Novo ano de carreira: 2028" for x in hub["handoff"]["trajectory"]["archive"]))
     def test_queue_stops_no_retries(self):
         rows=[{"id":"001","status":"waiting","files":[{"role":s} for s in Q.CORE]}, {"id":"002","status":"review","files":[],"message":"review"}]
         with patch.object(importar.C,"project_reference",side_effect=[{"flow":{"continuous":{"next_batch":"001","batches":rows}}},{"flow":{"continuous":{"next_batch":"002","batches":rows}}},{"flow":{"continuous":{"next_batch":"002","batches":rows}}}]),patch.object(importar,"run_import",return_value=0) as run:

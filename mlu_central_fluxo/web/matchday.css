@@ -100,3 +100,8 @@
 .reputation-summary meter{width:100%;height:12px;accent-color:var(--green)}
 .relationship-panel summary{cursor:pointer;font-weight:700;padding:.5rem 0}
 .relationship-list .issue-item{overflow-wrap:anywhere}
+
+.trajectory-state{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;margin:.75rem 0}
+.trajectory-state>div{display:grid;gap:.3rem;padding:.65rem;border:1px solid var(--line);border-radius:8px;min-width:0;overflow-wrap:anywhere}
+.trajectory-state small{color:var(--muted);font-size:.8rem}
+.trajectory-panel summary{cursor:pointer;font-weight:700;padding:.5rem 0}

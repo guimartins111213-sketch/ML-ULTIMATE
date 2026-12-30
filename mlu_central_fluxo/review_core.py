@@ -75,7 +75,8 @@ def required(p, previous_date):
             add(STATS,side+".score","Conferir o placar nesta tela.")
             add(NOTES,side+".score","Conferir o placar nesta tela.")
     d=get(CENT,"date")
-    if d is not None and (d<=previous_date or d[:4]!=previous_date[:4]):add(CENT,"date","Data fora da sequência; só confirme se estiver visível na captura.")
+    if d is not None and (d<=previous_date or d[:4]!=previous_date[:4]):
+        add(CENT,"date","Mudança de ano ou data fora da sequência: confirme a data completa visível na captura (não presumir temporada).")
     h,a,venue=[get(CENT,k) for k in ("home","away","venue")]
     if h is not None and a is not None:
         if (P.key(h)=="internacional") == (P.key(a)=="internacional"):
@@ -99,7 +100,10 @@ def resolve(p,previous_date,values):
     home,away=P.key(ctx["home"]),P.key(ctx["away"])
     require(home!=away and (home=="internacional")!=(away=="internacional"),"Identidade do clube gerenciado não confere.")
     require(ctx["venue"]==("home" if home=="internacional" else "away"),"Mando inconsistente.")
-    require(ctx["date"][:4]==previous_date[:4] and ctx["date"]>previous_date,"Data não pode avançar fora da sequência real; preserve a ordem dos lotes.")
+    require(ctx["date"]>previous_date and int(ctx["date"][:4])-int(previous_date[:4]) in (0,1),
+            "Data não pode avançar fora da sequência real ou saltar anos; preserve a ordem dos lotes.")
+    if ctx["date"][:4]!=previous_date[:4]:
+        require(CENT+":date" in manual,"Confirmação visual da passagem de ano obrigatória.")
     for role in (STATS,NOTES,TABLE):
         if role in roles:
             require(P.key(read(role,"home.team"))==home and P.key(read(role,"away.team"))==away,

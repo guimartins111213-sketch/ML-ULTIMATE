@@ -31,7 +31,14 @@ PLAYER_STYLES=(
     ("Direto: pede clareza sobre o espaço nas próximas partidas.","Como devo entender meu espaço nos próximos compromissos?"),
     ("Colaborativo: prefere conversar sobre preparação e oportunidades.","O que podemos acompanhar juntos na preparação para as próximas oportunidades?")
 )
-def actor(audience, occurrence=0, player=None):
+def actor(audience, occurrence=0, player=None, club=None):
+    if audience=="Diretoria" and club and identity(club)=="internacional" and player is None:
+        roles=(
+          ("inter_board_president","Roberto Melo","Presidência","Pauta institucional: critérios de trabalho e confiança."),
+          ("inter_board_football","Abel Braga","Direção técnica","Pauta esportiva: continuidade e critérios de avaliação."))
+        k,name,role,style=roles[(occurrence//2)%2]
+        return {"id":k,"name":name,"role":role,"style":style,"origin":"fiction","established":True}
+
     if player is not None:
         name=identity(player)
         digest=sha256(name.encode()).hexdigest()
@@ -40,6 +47,19 @@ def actor(audience, occurrence=0, player=None):
     options=PERSONAS[audience]
     k,name,role,style=options[(occurrence//2)%len(options)]
     return {"id":k,"name":name,"role":role,"style":style,"origin":"fiction"}
+
+def recorded_actor(person,row):
+    if not person:return None
+    if person.get("established") and not row.get("actor_id"):
+        # Legacy v1 rows recorded the institutional role, not a named individual.
+        # Keep that memory independent of the newly attributed fictional dialogues.
+        return {"id":"legacy:"+person["id"],"name":"Diretoria (registro anterior)","role":person["role"],
+                "style":"Registro de função sem autoria individual confirmada.","origin":"fiction"}
+    if row.get("actor_id") and row["actor_id"]!=person["id"]:
+        # A rebuilt case must not silently transfer a saved interaction.
+        return {"id":row["actor_id"],"name":"Interlocutor anterior","role":person["role"],
+                "style":"Identidade anterior preservada; autoria atual não presumida.","origin":"fiction"}
+    return person
 
 def relationship_score(signals, now, who):
     # Long memory (35 career days); bounded. No inference of sentiment from text.
@@ -80,11 +100,19 @@ def results(view):
     if p and p.get("identity_ok") and p.get("score"):
         rows.append({**n,"result":{"final_score":p["score"]},"report_sha256":p["report_sha256"]})
         rows.extend(view["flow"]["continuous"]["matches"])
+    assignments={}
+    for f in view.get("calendar",{}).get("fixtures",[]):
+        match=f.get("match")
+        if match and f.get("competition") and match.get("id") and f.get("date")==match.get("date"):
+            assignments.setdefault(match["id"],set()).add(f["competition"])
     out=[]
     for m in rows:
         score=m["result"]["final_score"];home=m["venue"]=="home"
         gf,ga=(score["home"],score["away"]) if home else (score["away"],score["home"])
-        out.append({"id":m["match_id"],"date":m["date"],"round":m["round"],"gf":gf,"ga":ga,
+        linked=assignments.get(m["match_id"],set())
+        competition=m.get("competition") or (m.get("diagnostic") or {}).get("context",{}).get("competition")
+        if not competition and len(linked)==1:competition=next(iter(linked))
+        out.append({"id":m["match_id"],"date":m["date"],"round":m["round"],"gf":gf,"ga":ga,"competition":competition,
                     "opponent":m["away"] if home else m["home"],"source":m.get("report_sha256") or "match:"+m["match_id"],
                     "result":"V" if gf>ga else "D" if gf<ga else "E"})
     return sorted(out,key=lambda m:(m["date"],m["round"],m["id"]))
@@ -96,8 +124,10 @@ def dialogue_candidates(view,key):
     games=results(view);catalog={};last=None;last_index=-99;counts={};rare_index=-99;rare_date=None
     # First post-R16 opportunity, then at least 3 accepted results and 9 career days apart.
     # No RNG, no wall clock, no generation from page visits, no forced crises.
+    anchor=view.get("factual",{}).get("next_match",{}).get("match_id")
+    boundary=next((i for i,m in enumerate(games) if m["id"]==anchor),len(games) if anchor else -1)
     for i,m in enumerate(games):
-        if m["round"]<=16 or i-last_index<3 or (last and age(m["date"],last)<9):continue
+        if i<=boundary or i-last_index<3 or (last and age(m["date"],last)<9):continue
         recent=games[max(0,i-2):i+1];trend="".join(x["result"] for x in recent)
         if trend.count("D")>=2:
             audience="Diretoria";style="Pragmática: cobra critérios e evita promessas vagas."
@@ -122,7 +152,7 @@ def dialogue_candidates(view,key):
                 title="Entrevista: regularidade em discussão";question="O resultado contra "+m["opponent"]+" dá margem para continuidade. Que critério usará nas próximas duas partidas?"
             else:
                 title="Arquibancada pergunta sobre prioridades";question="O recorte atual pede clareza. Qual será a prioridade nos próximos resultados?"
-        person=actor(audience,count)
+        person=actor(audience,count,club=view.get("career",{}).get("club"))
         if person["id"]=="press_reporter":
             question="O placar contra "+m["opponent"]+" é conhecido. Qual aspecto você pretende acompanhar para avaliar a continuidade do trabalho?"
         elif person["id"]=="board_sport":
@@ -163,6 +193,8 @@ def contributions(items,asof):
 def project(view,rows,key):
     games,catalog=dialogue_candidates(view,key)
     now=games[-1]["date"];saved={r["case"]:r for r in rows if r["kind"]=="dialogue"}
+    for k,c in catalog.items():
+        if k in saved:c["actor"]=recorded_actor(c["actor"],saved[k])
     active={};feed=[];impact=[];evaluated={};signals=[];evaluations=[]
     def card(k,suffix,c,date,title,body,private=False,phase="dialogue",kind="storylet"):
         return {"id":k+":"+suffix,"class":kind,"phase":phase,"title":title,"text":body,

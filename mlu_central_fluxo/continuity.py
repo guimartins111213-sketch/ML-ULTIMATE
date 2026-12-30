@@ -56,7 +56,6 @@ def load(base, C, protections, ocr, expected, forbidden):
         out.update(status="blocked",message=str(e));return out
     seen=set(forbidden)|{f["sha256"] for f in ocr.get("files",[])}
     prev=expected["date"]
-    season=prev[:4]
     anchored=ready_r16(ocr,expected)
     halted=False
     for i,name in enumerate(names,1):
@@ -109,7 +108,10 @@ def load(base, C, protections, ocr, expected, forbidden):
             require(not missing,"Revisar campos de identidade: "+", ".join(missing))
             require(p["identity_ok"] and score is not None,"Identidade ou placar sem concordância entre as telas.")
             require(type(ctx["round"]) is int and 1<=ctx["round"]<=999,"Rodada inválida.")
-            require(ctx["date"][:4]==season and ctx["date"]>prev,"Data não posterior à última partida ou fora da temporada.")
+            require(ctx["date"]>prev and int(ctx["date"][:4])-int(prev[:4]) in (0,1),"Data não posterior à última partida ou salto de ano.")
+            if ctx["date"][:4]!=prev[:4]:
+                require(any(f["id"]=="01_central:date" and f["value"]==ctx["date"] for f in (p.get("visual_review") or {}).get("fields",[])),
+                        "Passagem de ano exige confirmação visual da data.")
             home,away=partial_view.key(ctx["home"]),partial_view.key(ctx["away"])
             require((home=="internacional") != (away=="internacional"),"Clube gerenciado não identificado.")
             require(ctx["venue"]==("home" if home=="internacional" else "away"),"Mando contradiz a identidade do clube.")

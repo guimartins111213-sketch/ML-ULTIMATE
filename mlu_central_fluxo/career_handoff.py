@@ -31,6 +31,8 @@ def context(view,rows=()):
     latest={r["deal"]:r for r in m["latest"]}
     def add(k,kind,title,detail,anchor,audience):
         live[k]={"id":k,"kind":kind,"title":title,"detail":detail,"anchor":anchor,"audience":audience,"choices":CHOICES[kind]}
+        if kind=="market":live[k]["actor"]=D.actor("Diretoria",club=view["career"]["club"])
+        elif kind=="prep":live[k]["actor"]=D.actor("Comissão técnica")
     for p in m["pending"]:
         if p["priority"]!="alta":continue
         r=latest[p["deal"]]
@@ -42,7 +44,7 @@ def context(view,rows=()):
         k=key("squad",p["episode"])
         add(k,"squad",p["title"]+": "+p["player"],p["text"],p["since"],"Elenco / comissão")
         # A vacancy is discussed by the board, never with a departed player.
-        live[k]["actor"]=D.actor("Diretoria") if p["title"]=="Reavaliar reposição" else D.actor("Comissão técnica",player=p["player"])
+        live[k]["actor"]=D.actor("Diretoria",club=view["career"]["club"]) if p["title"]=="Reavaliar reposição" else D.actor("Comissão técnica",player=p["player"])
     for r in s["feed"]:
         if r.get("eventId","").startswith("squad:") and r["id"].endswith((":resolved",":moved",":paused")):
             closed[key("squad",r["eventId"].split(":",1)[1])]=(r["date"],"Acompanhamento suspenso" if r["id"].endswith(":paused") else "Acompanhamento concluído",r["text"])
@@ -71,8 +73,9 @@ def read(base,view):
     require(type(o["rows"]) is list and len(o["rows"])<=256,"Acompanhamento inválido.")
     seen=set()
     for r in o["rows"]:
-        require(type(r) is dict and set(r) in ({"case","kind","choice","date","title"},{"case","kind","choice","date","title","answer"}) and r["kind"] in CHOICES and isinstance(r["case"],str) and re.fullmatch(r["kind"]+r":[a-f0-9]{32}",r["case"]) and r["case"] not in seen and r["choice"] in CHOICES[r["kind"]] and isinstance(r["title"],str) and 0<len(r["title"])<=250,"Decisão inválida.")
+        require(type(r) is dict and {"case","kind","choice","date","title"}<=set(r)<={"case","kind","choice","date","title","answer","actor_id"} and r["kind"] in CHOICES and isinstance(r["case"],str) and re.fullmatch(r["kind"]+r":[a-f0-9]{32}",r["case"]) and r["case"] not in seen and r["choice"] in CHOICES[r["kind"]] and isinstance(r["title"],str) and 0<len(r["title"])<=250,"Decisão inválida.")
         answer=r.get("answer","");require(isinstance(answer,str) and len(answer)<=1000 and answer==answer.strip() and (r["choice"]!="free" or bool(answer)),"Resposta inválida.")
+        require("actor_id" not in r or isinstance(r["actor_id"],str) and re.fullmatch(r"[a-z0-9_:]{1,80}",r["actor_id"]), "Identidade de interlocutor inválida.")
         day(r["date"]);seen.add(r["case"])
     return {"revision":hash_bytes(raw),"rows":o["rows"]}
 
@@ -86,9 +89,10 @@ def project(journal,view):
     # Reconstruct actor identity from retained observation IDs, not the current
     # pending list or an unvalidated name parsed from the saved title.
     by_case={key("squad",r["id"]):D.actor("Comissão técnica",player=r["player"]) for r in view["squad"]["rows"]}
-    by_case.update({key("squad",r["id"]):D.actor("Diretoria") for r in view["market"]["rows"] if r["status"]=="effective" and r["direction"]=="out"})
+    by_case.update({key("squad",r["id"]):D.actor("Diretoria",club=view["career"]["club"]) for r in view["market"]["rows"] if r["status"]=="effective" and r["direction"]=="out"})
     def person(kind,k):
-        return live.get(k,{}).get("actor") or (D.actor("Diretoria") if kind=="market" else by_case.get(k) if kind=="squad" else D.actor("Comissão técnica"))
+        a=live.get(k,{}).get("actor") or (D.actor("Diretoria",club=view["career"]["club"]) if kind=="market" else by_case.get(k) if kind=="squad" else D.actor("Comissão técnica"))
+        return D.recorded_actor(a,saved[k]) if k in saved else a
     def card(r,suffix,title,body,date):
         a=person(r["kind"],r["case"])
         return {"id":r["case"]+":"+suffix,"class":"storylet","title":title,"text":body,"date":date,"origin":"fiction","handoff":True,"audience":{"market":"Diretoria","squad":"Elenco","prep":"Comissão técnica"}[r["kind"]],
@@ -142,9 +146,19 @@ def project(journal,view):
         if following and r["kind"]!="prep":
             feed.append(card(r,"followup","Compromisso volta à pauta",r["title"]+". Decisão anterior: "+choice+". Após nova partida, a pendência continua registrada; acompanhar sem presumir causa ou resolução.",following))
     cases.sort(key=lambda c:(c["status"]!="open",c["kind"]=="prep",c["id"]))
+    journey=season_objectives.trajectory(view,games,key,extra["evaluations"])
+    feed.extend(journey["feed"])
+    # The crisis is a continuing context, not a second forced meeting.
+    for c in cases:
+        if (journey["pressure"] and c.get("audience")=="Diretoria" and c["kind"]=="dialogue"
+                and c["status"]=="open" and not c.get("parent") and c["anchor"]>=journey["pressure"]["since"]):
+            c["context"]+=" A cobrança esportiva simulada permanece em acompanhamento. Nenhuma decisão sobre o cargo foi registrada."
+            if journey["pressure"]["risk"]:
+                c["detail"]="O recorte de resultados continua abaixo da referência simulada. Que prioridade mensurável você considera realista para os próximos compromissos?"
     return {"revision":journal["revision"],"cases":cases,"feed":feed,"availability":availability,"windows":windows,"observed":observed,"delta":extra["delta"],"previousDelta":extra["previousDelta"],"objectives":season_objectives.project(view,journal["rows"],extra),
             "relationships":D.relationships(actors,signals,games,max(now,observed)),
-            "reputation":D.reputation(games,extra["evaluations"],now)}
+            "reputation":D.reputation(games,extra["evaluations"],now),
+            "trajectory":{k:v for k,v in journey.items() if k!="feed"}}
 
 def append(base,view,expected,case,choice,answer=""):
     with LOCK:
@@ -160,6 +174,7 @@ def append(base,view,expected,case,choice,answer=""):
         c=live[case]
         rows=[*old["rows"],{"case":case,"kind":c["kind"],"choice":choice,"date":observed,"title":c["title"]}]
         if answer:rows[-1]["answer"]=answer
+        if c.get("actor"):rows[-1]["actor_id"]=c["actor"]["id"]
         require(len(rows)<=256,"Limite de decisões alcançado.")
         folder=base.parent/"mlu_sandbox_narrativa";folder.mkdir(exist_ok=True);safe_dir(folder)
         raw=json.dumps({"scope":scope(view),"rows":rows},ensure_ascii=False,separators=(",",":")).encode()

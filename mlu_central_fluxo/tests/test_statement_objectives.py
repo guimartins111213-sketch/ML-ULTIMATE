@@ -1,5 +1,7 @@
 """Narrative intent, board assessment and Qwen input; isolated synthetic data only."""
 import json, tempfile, unittest, subprocess
+from datetime import date,timedelta
+from unittest.mock import patch
 from pathlib import Path
 from test_continuity import ROOT,C,base_view,fixture
 import continuity as Q, statement_intent as I, dialogue_layer as D, season_objectives as O
@@ -64,4 +66,56 @@ class Intelligence(unittest.TestCase):
             # Divergent source diary never contributes context.
             bad=json.loads(raw);bad["refs"][-1][1]="ocr:"+"b"*64;diary.write_text(json.dumps({"raw":json.dumps(bad)}))
             self.assertEqual(I.public_collectives(base,v),[])
+    def test_career_trajectory(self):
+        # Artificial competition labels, calendar year rollover, crisis and recovery.
+        v={"career":{"club":"Internacional","manager":"Fábio Matias","season":2027}}
+        start=date(2027,12,1)
+        outcomes="VVVVVDDDDDDD VVVVV".replace(" ","")
+        games=[{"id":f"t{i}","source":f"test:{i}","round":i+1,
+                "date":str(start+timedelta(days=i*4)),"result":r,"gf":1 if r=="V" else 0,
+                "ga":1 if r=="D" else 0,"opponent":"Clube fictício","competition":"Liga fictícia" if i!=6 else None}
+               for i,r in enumerate(outcomes)]
+        positive=O.trajectory(v,games[:5],H.key)
+        self.assertEqual(positive["board"],"Confiança em crescimento")
+        self.assertTrue(any("Cinco vitórias" in x["title"] for x in positive["archive"]))
+        crisis=O.trajectory(v,games[:12],H.key)
+        self.assertEqual(crisis["board"],"Risco narrativo de demissão")
+        self.assertEqual(crisis["year"],"2028")
+        self.assertEqual(crisis["unknown"],1)
+        self.assertTrue(crisis["pressure"]["risk"])
+        recovered=O.trajectory(v,games,H.key)
+        self.assertIsNone(recovered["pressure"])
+        self.assertEqual(recovered["fans"],"Expectativa de continuidade")
+        self.assertTrue(any("recuperação" in x["title"] for x in recovered["archive"]))
+        self.assertEqual(recovered["archive"][:len(crisis["archive"])],crisis["archive"])
+        self.assertEqual(recovered["archive"],O.trajectory(v,games,H.key)["archive"])
+        self.assertEqual([a["name"] for a in recovered["institution"]["leaders"]],["Roberto Melo","Abel Braga"])
+        self.assertTrue(1<=recovered["target"]<=4)
+        self.assertTrue(all(x["historical"] and x["origin"]=="fiction" for x in recovered["archive"]))
+        # Established people are distinct from invented interlocutors; old
+        # un-attributed decisions do not become individual statements retroactively.
+        a=D.actor("Diretoria",club="Internacional")
+        self.assertTrue(a["established"])
+        self.assertNotEqual(D.recorded_actor(a,{})["id"],a["id"])
+        self.assertEqual(D.recorded_actor(a,{"actor_id":a["id"]}),a)
+        self.assertFalse(D.actor("Diretoria",club="Clube fictício").get("established",False))
+        with patch.object(D,"results",return_value=games):
+            v["factual"]={"next_match":{"match_id":games[0]["id"]}}
+            cases=D.dialogue_candidates(v,H.key)[1]
+            self.assertTrue(any(c["anchor"][:4]=="2028" for c in cases.values()))
+        unknown=[{**g,"competition":None} for g in games]
+        self.assertIsNone(O.trajectory(v,unknown,H.key)["target"])
+        mixed=[*games[:-1],{**games[-1],"competition":"Copa fictícia"}]
+        cup=O.trajectory(v,mixed,H.key)
+        self.assertEqual(cup["competition"],"Copa fictícia")
+        self.assertIsNone(cup["target"]) # league sample never fills a new cup
+        self.assertEqual(next(x["games"] for x in cup["samples"] if x["competition"]=="Copa fictícia"),1)
+        sample,_=base_view()
+        match={"match_id":"synthetic:next","date":"2027-07-01","round":1,"venue":"home","home":"Internacional","away":"Clube fictício","result":{"final_score":{"home":1,"away":0}},"report_sha256":"a"*64}
+        sample["flow"]["continuous"]["matches"]=[match]
+        sample["calendar"]={"fixtures":[{"date":match["date"],"competition":"Copa fictícia","match":{"id":match["match_id"],"date":match["date"]}}]}
+        self.assertEqual(D.results(sample)[-1]["competition"],"Copa fictícia")
+        sample["calendar"]["fixtures"][0]["date"]="2027-07-02"
+        self.assertIsNone(D.results(sample)[-1]["competition"])
+
 if __name__=="__main__":unittest.main()
