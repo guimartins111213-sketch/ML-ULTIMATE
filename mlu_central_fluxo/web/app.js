@@ -320,11 +320,18 @@ function laterFact(m){
  const outcome=k.gf>k.ga?"vence":k.gf<k.ga?"perde":"empata";
  return {id:"ocr_preview:"+k.id,class:"continuous_fact",match_id:k.id,title:"Inter "+outcome+" "+(k.side==="away"?"fora de casa":"em casa"),text:k.home+" "+k.homeGoals+"–"+k.awayGoals+" "+k.away+(k.mvp?". MVP candidato: "+k.mvp.name+" ("+num(k.mvp.rating,1)+").":".")+(m.diagnostic?.visual_review?" Prévia com conferência visual, não aplicada.":" Prévia OCR não aplicada."),date:k.date,batch:m.batch,round:k.round};
 }
+function priorCollective(k){
+ if(storySuspended)return null;
+ const i=storyMatches.findIndex(m=>m.id===k.id),prev=storyMatches[i-1];if(!prev)return null;
+ const r=[r16Response,...nextResponses].find(x=>x?.match===prev.id);
+ const earlier=r||((data.factual.pending_match.match_id===prev.id&&session.response)?{text:session.response.text}:null);
+ return earlier?{round:prev.round,text:earlier.text.length>180?earlier.text.slice(0,177)+"…":earlier.text}:null;
+}
 function laterQuestion(m){
  const k=storyFor(m);if(!k)return null;
  const t=(storyModel?.log||[]).find(x=>x.matchId===k.id&&["followup","reopened"].includes(x.phase)&&x.rule==="concede_at_most_one");
  const question=editorialContext(k)?.question||(t?(t.phase==="followup"?"A meta defensiva foi atingida no placar observado. O que pretende manter?":"A meta defensiva não foi atingida. Qual será a prioridade agora?"):(editorialCycle().questions[k.id]?.text||(k.gf>k.ga?"O que pretende manter depois da vitória?":k.gf<k.ga?"Qual será a prioridade após a derrota?":"Depois do empate, o que precisa ser priorizado?")));
- return {id:"question:"+k.id+":post",class:"continuous_question",match_id:k.id,title:question,text:editorialContext(k)?.context||"Pauta editorial baseada na prévia; não presume lances.",date:k.date,batch:m.batch,round:k.round};
+ return {id:"question:"+k.id+":post",class:"continuous_question",match_id:k.id,title:question,text:(editorialContext(k)?.context||"Pauta editorial baseada na prévia; não presume lances.")+(priorCollective(k)?" Na coletiva anterior (R"+priorCollective(k).round+"), você declarou: “"+priorCollective(k).text+"”. A imprensa pede continuidade ou revisão da sua posição, sem presumir promessa.":""),date:k.date,batch:m.batch,round:k.round};
 }
 function laterResponse(m){
  const q=laterQuestion(m),r=nextResponses.find(x=>x.match===m.match_id);
@@ -443,11 +450,13 @@ function narrativeIndicators(){
  if(storySuspended||!storyModel?.consequences)return "";
  const c=storyModel.consequences,board=c.board;
  const prev=storyMatches.slice(0,-1),ids=new Set(prev.map(m=>m.id));
- const previous=prev.length?storyEngine.clubConsequences(prev,storyModel.log.filter(x=>ids.has(x.matchId))).delta:null;
- const rendered=globalThis.MLUMatchday?.indicators(data.factual.indicators,c.delta,previous)||data.factual.indicators.map(v=>'<p>'+text(v.label)+' · '+num(c.delta[v.id]||0,2)+'</p>').join("");
+ const prior=prev.length?storyEngine.clubConsequences(prev,storyModel.log.filter(x=>ids.has(x.matchId))).delta:null;
+ const merge=(a,b)=>Object.fromEntries(Object.entries(a).map(([k,v])=>[k,Math.round(Math.max(-.75,Math.min(.75,v+(b?.[k]||0)))*100)/100]));
+ const current=merge(c.delta,handoffData().delta),previous=prior?merge(prior,handoffData().previousDelta):null;
+ const rendered=globalThis.MLUMatchday?.indicators(data.factual.indicators,current,previous)||data.factual.indicators.map(v=>'<p>'+text(v.label)+' · '+num(current[v.id]||0,2)+'</p>').join("");
  return '<section class="panel indicator-panel"><div class="panel-title"><h2>Impacto narrativo</h2>'+badge("SIMULAÇÃO · NÃO OFICIAL","proposal")+'</div><p class="card-subtitle">Barra: projeção −5 a +5. Tendência desde a última evidência; Δ em relação à Revisão 4.</p>'+rendered+
  (board?.status==="active"?'<div class="issue-item md-type" data-kind="board"><strong>Diretoria fictícia · acompanhamento ativo</strong><p>Aguardando meta cumprida ou perda de relevância em 14 dias da carreira.</p>'+link("Ver bastidores","bastidores","secondary small")+'</div>':"")+
- '<p class="footnote">Delta limitado a ±0,75 por dimensão; meia-vida de 10 dias (diretoria: 7 para pressão adicional). Opinião simulada.</p></section>';
+ '<p class="footnote">Delta limitado a ±0,75 por dimensão; meia-vida de 10 dias (diretoria: 7 para pressão adicional). Inclui avaliação de compromissos explícitos de entrevistas. Respostas livres não recebem julgamento automático de sentimento. Opinião simulada.</p></section>';
 }
 function storySummary(){
  const e=storyModel?.active?.[0],reaction=storyReactions()[0];
@@ -500,12 +509,15 @@ function planItem(){
    text:session.plan.label,note:session.plan.note,date:n.date,match_id:n.match_id,source_refs:[n.source_ref],session_only:true};
 }
 const handoffData=()=>data?.handoff||{cases:[],feed:[],availability:[],windows:[]};
-let handoffBusy=false,handoffMessage="";
+let handoffBusy=false,handoffMessage="",handoffDrafts={};
+const handoffInput=c=>"handoff-answer-"+c.replace(":","-");
 function handoffCases(){
- const h=handoffData(), cases=h.cases;
- return '<section class="panel"><h2>Acompanhamento do treinador</h2><p>Reuniões simuladas geradas a partir de registros da carreira. Escolhas persistem no sandbox.</p>'+
+ const h=handoffData(), cases=h.cases,disabled=handoffBusy||data.integrity.mode!=="lab_verified";
+ return '<section class="panel"><h2>Acompanhamento do treinador</h2><p>Conversas simuladas geradas a partir de registros da carreira. Escolhas e respostas persistem no sandbox.</p>'+
  (h.error?'<p class="callout">'+text(h.error)+'</p>':cases.length?cases.map(c=>'<div class="issue-item"><span class="small muted">'+text(c.audience)+'</span><h3>'+text(c.title)+'</h3><p>'+text(c.detail)+'</p>'+
- (c.status==="open"?'<div class="story-choices">'+Object.entries(c.choices).map(([k,v])=>'<button class="story-choice" data-handoff-case="'+text(c.id)+'" data-handoff-choice="'+text(k)+'" '+(handoffBusy||data.integrity.mode!=="lab_verified"?"disabled":"")+'>'+text(v)+'</button>').join("")+'</div>':'<p>'+badge(c.status==="monitoring"?"EM ACOMPANHAMENTO":"SEM PAUTA ATUAL","analysis-tone")+' '+text(c.decision)+'</p>')+'</div>').join(""):'<p>Nenhuma nova decisão complementar necessária.</p>')+
+ (c.context?'<p class="small muted">'+text(c.context)+'</p>':'')+(c.personality?'<p class="small">'+text(c.personality)+'</p>':'')+
+ (c.severity!==undefined?'<p class="small muted">Gravidade '+num(c.severity,2)+' / 3 · meia-vida '+c.half_life+' dias</p>':'')+
+ (c.status==="open"?'<p>'+text(c.question||"Como responde?")+'</p><label for="'+text(handoffInput(c.id))+'">Resposta do treinador (opcional com uma escolha; obrigatória na resposta livre)</label><textarea id="'+text(handoffInput(c.id))+'" data-handoff-answer="'+text(c.id)+'" maxlength="1000" rows="3">'+text(handoffDrafts[c.id]||"")+'</textarea><div class="story-choices">'+Object.entries(c.choices).map(([k,v])=>'<button class="story-choice" data-handoff-case="'+text(c.id)+'" data-handoff-choice="'+text(k)+'" '+(disabled?"disabled":"")+'>'+text(v)+'</button>').join("")+'</div>':'<p>'+badge(c.status==="monitoring"?"EM ACOMPANHAMENTO":"SEM PAUTA ATUAL","analysis-tone")+' '+text(c.decision)+'</p>'+(c.answer?'<blockquote>'+text(c.answer)+'</blockquote>':'')+(c.progress?'<p>'+text(c.progress)+'</p>':''))+'</div>').join(""):'<p>Nenhuma nova decisão complementar necessária.</p>')+
  '<p role="status" id="handoff-status">'+text(handoffMessage)+'</p></section>';
 }
 function preparationView(){
@@ -520,10 +532,12 @@ function preparationView(){
 }
 async function saveHandoff(c,k){
  if(handoffBusy||!data.handoff||data.handoff.error)return;
+ const answer=String($("#"+handoffInput(c))?.value||handoffDrafts[c]||"").trim();handoffDrafts[c]=answer;
+ if(k==="free"&&!answer){handoffMessage="Escreva sua resposta livre antes de publicar.";render();return}
  handoffBusy=true;handoffMessage="Guardando decisão…";render();
  try{
-  const r=await fetch("/api/handoff",{method:"POST",headers:{"Content-Type":"application/json","X-MLU-Handoff":"1"},body:JSON.stringify({expected:data.handoff.revision,case:c,choice:k})});
-  const b=await r.json();if(!r.ok)throw Error(b.error);data.handoff=b;handoffMessage="Decisão guardada e conferida no sandbox.";
+  const r=await fetch("/api/handoff",{method:"POST",headers:{"Content-Type":"application/json","X-MLU-Handoff":"1"},body:JSON.stringify({expected:data.handoff.revision,case:c,choice:k,answer})});
+  const b=await r.json();if(!r.ok)throw Error(b.error);data.handoff=b;delete handoffDrafts[c];handoffMessage="Decisão guardada e conferida no sandbox.";
  }catch(e){handoffMessage=e.message}finally{handoffBusy=false;render()}
 }
 function nextPreparation(){
@@ -656,7 +670,7 @@ function editorialItems(){
  // The factual array is never mutated. Re-publishing replaces the same stable ID.
  const all=[...data.editorial.items,data.flow.analysis];
  if(session.response)all.push(responseItem());
- return [...handoffData().feed,...squadData().feed,...marketData().feed,...cycleItems(),...(data.editorial.qwen_items||[]),...laterEditorial(),...[r16Fact(),r16ResponseItem()||r16Question()].filter(Boolean),...storyReactions(),...storyFeedItems(),...all];
+ return [...handoffData().feed.filter(x=>!x.private),...squadData().feed,...marketData().feed,...cycleItems(),...(data.editorial.qwen_items||[]),...laterEditorial(),...[r16Fact(),r16ResponseItem()||r16Question()].filter(Boolean),...storyReactions(),...storyFeedItems(),...all];
 }
 function sessionTimeline(){
  return [...handoffData().feed,...squadData().feed,...marketData().feed,...(storyModel?.log||[]).slice().reverse(),...storyReactions(),...cycleItems(),...(data.editorial.qwen_items||[]),...laterMatches().map(m=>laterResponse(m)||laterQuestion(m)),r16ResponseItem()||r16Question(),responseItem(),planItem()].filter(Boolean);
@@ -921,7 +935,7 @@ function filterControls(which,items,active){
 }
 function pressView(){
  const rawItems=editorialItems();
- const items=(globalThis.MLUMatchday?.chronology(rawItems)||rawItems).filter(x=>feedFilter==="all"||x.class===feedFilter||(feedFilter==="fact"&&["ocr_fact","continuous_fact"].includes(x.class))||(feedFilter==="editorial_proposal"&&["r16_question","continuous_question","qwen_editorial"].includes(x.class))||(feedFilter==="session_response"&&["r16_response","continuous_response"].includes(x.class))||(feedFilter==="storylet"&&x.class==="reaction")||(feedFilter==="torcida"&&x.class==="editorial_reaction")||(feedFilter==="diretoria"&&globalThis.MLUMatchday?.kind(x)==="board")||(feedFilter==="mercado"&&globalThis.MLUMatchday?.kind(x)==="market")||(feedFilter==="elenco"&&!!x.squadPlayer));
+ const items=(globalThis.MLUMatchday?.chronology(rawItems)||rawItems).filter(x=>feedFilter==="all"||x.class===feedFilter||(feedFilter==="fact"&&["ocr_fact","continuous_fact"].includes(x.class))||(feedFilter==="editorial_proposal"&&["r16_question","continuous_question","qwen_editorial"].includes(x.class))||(feedFilter==="session_response"&&["r16_response","continuous_response","dialogue_response"].includes(x.class))||(feedFilter==="storylet"&&x.class==="reaction")||(feedFilter==="torcida"&&x.class==="editorial_reaction")||(feedFilter==="diretoria"&&globalThis.MLUMatchday?.kind(x)==="board")||(feedFilter==="mercado"&&globalThis.MLUMatchday?.kind(x)==="market")||(feedFilter==="elenco"&&!!x.squadPlayer));
  return filterControls("feed",[["all","Todos"],["fact","Fatos"],["analysis","Análise"],["editorial_proposal","Pautas"],["session_response","Coletiva"],["storylet","Bastidores"],["torcida","Torcida"],["diretoria","Diretoria"],...(rawItems.some(x=>x.squadPlayer)?[["elenco","Elenco"]]:[]),...(rawItems.some(x=>globalThis.MLUMatchday?.kind(x)==="market")?[["mercado","Mercado"]]:[])],feedFilter)+
  '<div class="feed-list">'+(items.length?items.map(item=>globalThis.MLUMatchday?.evidenceRole?editorialCard(item):["qwen_editorial","editorial_reaction"].includes(item.class)?cycleNewsCard(item):item.class.startsWith("continuous_")?laterPressCard(item):item.class==="reaction"?'<article class="panel news-card" data-event-id="'+text(item.id)+'">'+badge("REPERCUSSÃO • FICÇÃO","proposal")+'<h2>'+text(item.title)+'</h2><p>'+text(item.text)+'</p><p class="small muted">Critério narrativo: '+text(item.target)+'</p><div class="source">'+date(item.date)+' • consequência da decisão</div>'+link("Ver bastidores","bastidores","secondary small")+'</article>':item.class==="storylet"?'<article class="panel news-card" data-event-id="'+text(item.id)+'">'+badge("BASTIDORES • FICÇÃO","proposal")+'<h2>'+text(item.title)+'</h2><p>'+text(item.text)+'</p><div class="source">'+date(item.date)+' · '+text(narrativeStatus(item.story))+'</div>'+link("Ver acontecimento","bastidores","secondary small")+'</article>':item.class==="ocr_fact"?'<article class="panel feed-feature" data-event-id="'+text(item.id)+'"><button type="button" class="feed-img" data-r16-screen="04_estatisticas" aria-label="Abrir estatísticas R16"><img src="/r16-evidencias/04_estatisticas" alt="Captura real das estatísticas R16"></button><div class="feed-content">'+badge("PRÉVIA OCR • NÃO APLICADA","analysis-tone")+'<h2>'+text(item.title)+'</h2><p>'+text(item.text)+'</p>'+link("Ver partida","partidas/r16","secondary small")+'</div></article>':["r16_question","r16_response"].includes(item.class)?'<article class="panel news-card" data-event-id="'+text(item.id)+'">'+badge(item.class==="r16_question"?"PAUTA EDITORIAL R16":"COLETIVA R16 • FICÇÃO","proposal")+'<h2>'+text(item.title)+'</h2><p>'+text(item.text)+'</p>'+link("Ver coletiva R16","coletiva/r16","secondary small")+'</article>':item.class==="fact"?
  '<article class="panel feed-feature" data-event-id="'+text(item.id)+'"><button type="button" class="feed-img" data-evidence="4" aria-label="Abrir print das notas"><img src="/evidencias/notas.webp" alt="Captura original das notas da R15"></button><div class="feed-content">'+badge("FATO • PRINT","fact")+'<h2>'+text(item.title)+'</h2><p>'+text(item.text)+'</p><div class="source">'+date(item.date)+' • R15 • imagem de evidência</div><div class="actions">'+link("Ver partida","partidas/r15","secondary small")+'</div></div></article>':
@@ -934,7 +948,7 @@ function sessionHistory(){
  const records=globalThis.MLUMatchday?.chronology(events)||events.sort((a,b)=>String(b.date).localeCompare(String(a.date)));
  const groups=globalThis.MLUMatchday?.groups(records)||[{date:"",rows:records}];
  return '<section class="panel session-history"><div class="panel-title"><div><h2>Linha do tempo narrativa</h2><p class="card-subtitle">Registros de mercado informados pelo jogador e situações fictícias, independentes do histórico oficial.</p></div>'+badge(storyPersist?"FICÇÃO / MEMÓRIA LOCAL":"FICÇÃO / SESSÃO","proposal")+'</div>'+
- (records.length?'<div class="session-records md-timeline">'+groups.map(g=>'<h3 class="md-day">'+text(g.date?date(g.date):"Registros")+'</h3>'+g.rows.map(x=>'<article class="session-record md-event" data-kind="'+(globalThis.MLUMatchday?.kind(x)||"news")+'" data-event-id="'+text(x.id)+'"><div><small>'+date(x.date)+' • '+(x.squadSource?"Elenco · registro do jogador":x.marketSource?"Mercado · registro do jogador":x.class==="storylet"?"Bastidores · ficção":x.class==="reaction"?"Repercussão · ficção":x.class==="session_plan"?"Plano previsto":["qwen_editorial","editorial_reaction"].includes(x.class)?cycleMode(x):"Coletiva")+'</small><h3>'+text(x.title)+'</h3><p class="quote-text">'+text(x.text)+'</p>'+(x.note?'<p class="quote-text muted">'+text(x.note)+'</p>':"")+'</div>'+link("Rever",x.handoff?"preparacao":x.squadPlayer?"elenco":x.marketSource||x.marketDeal?"mercado":["storylet","reaction"].includes(x.class)?"bastidores":["continuous_response","continuous_question"].includes(x.class)?"coletiva/lote/"+x.batch:["r16_response","r16_question"].includes(x.class)?"coletiva/r16":x.class==="session_plan"?"partidas":["qwen_editorial","editorial_reaction"].includes(x.class)?"imprensa":"coletiva","secondary small")+'</article>').join("")).join("")+'</div>':'<p class="muted">Nenhuma declaração ou plano registrado nesta sessão.</p>')+'</section>';
+ (records.length?'<div class="session-records md-timeline">'+groups.map(g=>'<h3 class="md-day">'+text(g.date?date(g.date):"Registros")+'</h3>'+g.rows.map(x=>'<article class="session-record md-event" data-kind="'+(globalThis.MLUMatchday?.kind(x)||"news")+'" data-event-id="'+text(x.id)+'"><div><small>'+date(x.date)+' • '+(x.private?"Conversa interna · ficção":x.squadSource?"Elenco · registro do jogador":x.marketSource?"Mercado · registro do jogador":x.class==="storylet"?"Bastidores · ficção":x.class==="reaction"?"Repercussão · ficção":x.class==="session_plan"?"Plano previsto":["qwen_editorial","editorial_reaction"].includes(x.class)?cycleMode(x):"Coletiva")+'</small><h3>'+text(x.title)+'</h3><p class="quote-text">'+text(x.text)+'</p>'+(x.note?'<p class="quote-text muted">'+text(x.note)+'</p>':"")+'</div>'+link("Rever",x.handoff?"preparacao":x.squadPlayer?"elenco":x.marketSource||x.marketDeal?"mercado":["storylet","reaction"].includes(x.class)?"bastidores":["continuous_response","continuous_question"].includes(x.class)?"coletiva/lote/"+x.batch:["r16_response","r16_question"].includes(x.class)?"coletiva/r16":x.class==="session_plan"?"partidas":["qwen_editorial","editorial_reaction"].includes(x.class)?"imprensa":"coletiva","secondary small")+'</article>').join("")).join("")+'</div>':'<p class="muted">Nenhuma declaração ou plano registrado nesta sessão.</p>')+'</section>';
 }
 function consequencePanel(){
  const r=storyReactions()[0];if(!r)return "";
@@ -1136,6 +1150,7 @@ document.addEventListener("click",e=>{
  if(btn.id==="clear-plan"){session.plan=null;planChoice="";planNote="";notice="Plano removido da narrativa.";saveStory();render();return}
 });
 document.addEventListener("input",e=>{
+ if(e.target.dataset?.handoffAnswer)handoffDrafts[e.target.dataset.handoffAnswer]=e.target.value.slice(0,1000);
  if(e.target.id==="qwen-import"){useQwen=!!e.target.checked;}
  if(e.target.id==="next-answer"){const m=laterByBatch(route.split("/").at(-1));if(m){nextDrafts[m.match_id]=e.target.value.slice(0,1000);$("#publish-next").disabled=!nextDrafts[m.match_id].trim()||filePending;}}
  if(e.target.id==="r16-answer"){r16Draft=e.target.value.slice(0,1000);$("#publish-r16").disabled=!r16Draft.trim()}

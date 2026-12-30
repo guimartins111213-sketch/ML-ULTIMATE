@@ -2,6 +2,7 @@
 import json, os, re, tempfile, threading
 from narrative_store import safe_dir, read_file, strict_json, hash_bytes, require, Conflict
 from market_store import scope, identity, day
+import dialogue_layer as D
 
 FILE="acompanhamento_v1.json"
 LOCK=threading.RLock()
@@ -10,13 +11,15 @@ CHOICES={
  "squad":{"listen":"Conversar com o jogador e acompanhar","review":"Reavaliar a posição com a comissão","explain":"Explicar o critério de escolha sem prometer titularidade"},
  "prep":{"balance":"Priorizar equilíbrio coletivo","availability":"Rever as condições registradas do elenco","recovery":"Priorizar recuperação e organização"}
 }
+CHOICES["dialogue"]=D.CHOICES
+for kind in ("market","squad","prep"):CHOICES[kind]["free"]="Responder livremente (sem promessa presumida)"
 def key(kind,*parts):
     return kind+":"+hash_bytes(json.dumps(parts,ensure_ascii=False,separators=(",",":")).encode())[:32]
 
 def fixture_key(f):
     return key("prep",identity(f["competition"] or ""),identity(f["code"]))
 
-def context(view):
+def context(view,rows=()):
     c=view["calendar"];m=view["market"];s=view["squad"]
     require(not any(x.get("error") for x in (c,m,s)),"Agenda, mercado ou elenco indisponível; acompanhamento suspenso.")
     match_dates=sorted({x["date"] for x in c["known"] if x["status"]!="scheduled_unconfirmed"})
@@ -64,23 +67,32 @@ def read(base,view):
     require(type(o["rows"]) is list and len(o["rows"])<=256,"Acompanhamento inválido.")
     seen=set()
     for r in o["rows"]:
-        require(type(r) is dict and set(r)=={"case","kind","choice","date","title"} and r["kind"] in CHOICES and isinstance(r["case"],str) and re.fullmatch(r["kind"]+r":[a-f0-9]{32}",r["case"]) and r["case"] not in seen and r["choice"] in CHOICES[r["kind"]] and isinstance(r["title"],str) and 0<len(r["title"])<=250,"Decisão inválida.")
+        require(type(r) is dict and set(r) in ({"case","kind","choice","date","title"},{"case","kind","choice","date","title","answer"}) and r["kind"] in CHOICES and isinstance(r["case"],str) and re.fullmatch(r["kind"]+r":[a-f0-9]{32}",r["case"]) and r["case"] not in seen and r["choice"] in CHOICES[r["kind"]] and isinstance(r["title"],str) and 0<len(r["title"])<=250,"Decisão inválida.")
+        answer=r.get("answer","");require(isinstance(answer,str) and len(answer)<=1000 and answer==answer.strip() and (r["choice"]!="free" or bool(answer)),"Resposta inválida.")
         day(r["date"]);seen.add(r["case"])
     return {"revision":hash_bytes(raw),"rows":o["rows"]}
 
 def project(journal,view):
     live,closed,fixtures,dates,observed,availability,windows=context(view)
     saved={r["case"]:r for r in journal["rows"]}
-    cases=[];feed=[]
+    extra=D.project(view,journal["rows"],key)
+    cases=list(extra["cases"].values());feed=list(extra["feed"])
     def card(r,suffix,title,body,date):
         return {"id":r["case"]+":"+suffix,"class":"storylet","title":title,"text":body,"date":date,"origin":"fiction","handoff":True,"audience":{"market":"Diretoria","squad":"Elenco","prep":"Comissão técnica"}[r["kind"]]}
     for k,c in live.items():
+        c={**c,"personality":{"market":"Pragmática: quer clareza sobre necessidade e janela.","squad":"Individual: pede espaço e critérios sem prometer titularidade.","prep":"Colaborativa: prioriza preparação e condições observadas."}[c["kind"]]}
+        half={"market":10,"squad":7,"prep":5}[c["kind"]];base={"market":2,"squad":1.5,"prep":1}[c["kind"]]
+        c["half_life"]=half;c["severity"]=round(base*2**(-max(0,(day(observed)-day(c["anchor"])).days)/half),2)
+        c["question"]={"market":"Como pretende conduzir este assunto com a diretoria?","squad":"O que diria ao jogador sobre os registros e o acompanhamento?","prep":"Qual será a intenção para o próximo compromisso?"}[c["kind"]]
         if k not in saved:
             cases.append({**c,"status":"open"});continue
-        r=saved[k];cases.append({**c,"status":"monitoring","decision":CHOICES[r["kind"]][r["choice"]]})
+        r=saved[k];cases.append({**c,"status":"monitoring","decision":CHOICES[r["kind"]][r["choice"]],"answer":r.get("answer","")})
     for k,r in saved.items():
+        if r["kind"]=="dialogue":continue
         choice=CHOICES[r["kind"]][r["choice"]]
         feed.append(card(r,"decision","Decisão do treinador: "+r["title"],choice+" · Compromisso narrativo; não modifica o PES.",r["date"]))
+        if r.get("answer"):
+            feed.append({**card(r,"answer","Resposta individual do treinador",r["answer"],r["date"]),"private":True})
         if r["choice"]=="communicate":
             feed.append({**card(r,"reaction","Torcida acompanha a posição do treinador","Repercussão simulada: expectativa por confirmação oficial, sem tratar a negociação como concluída.",r["date"]),"class":"editorial_reaction","audience":"Torcida"})
         if k in closed:
@@ -98,20 +110,22 @@ def project(journal,view):
         if following and r["kind"]!="prep":
             feed.append(card(r,"followup","Compromisso volta à pauta",r["title"]+". Decisão anterior: "+choice+". Após nova partida, a pendência continua registrada; acompanhar sem presumir causa ou resolução.",following))
     cases.sort(key=lambda c:(c["status"]!="open",c["kind"]=="prep",c["id"]))
-    return {"revision":journal["revision"],"cases":cases,"feed":feed,"availability":availability,"windows":windows,"observed":observed}
+    return {"revision":journal["revision"],"cases":cases,"feed":feed,"availability":availability,"windows":windows,"observed":observed,"delta":extra["delta"],"previousDelta":extra["previousDelta"]}
 
-def append(base,view,expected,case,choice):
+def append(base,view,expected,case,choice,answer=""):
     with LOCK:
         old=read(base,view)
         if old["revision"]!=expected:raise Conflict("Acompanhamento alterado em outra aba. Recarregue.")
-        require(isinstance(case,str) and isinstance(choice,str),"Escolha inválida.")
+        require(isinstance(case,str) and isinstance(choice,str) and isinstance(answer,str) and len(answer)<=1000 and answer==answer.strip() and (choice!="free" or bool(answer)),"Escolha ou resposta inválida.")
         prior=next((r for r in old["rows"] if r["case"]==case),None)
         if prior:
-            require(prior["choice"]==choice,"Decisão já registrada.");return old
+            require(prior["choice"]==choice and prior.get("answer","")==answer,"Decisão já registrada.");return old
         live,_,_,_,observed,_,_=context(view)
+        live.update({k:c for k,c in D.project(view,old["rows"],key)["cases"].items() if c["status"]=="open"})
         require(case in live and choice in live[case]["choices"],"Pauta ou resposta já não disponível.")
         c=live[case]
         rows=[*old["rows"],{"case":case,"kind":c["kind"],"choice":choice,"date":observed,"title":c["title"]}]
+        if answer:rows[-1]["answer"]=answer
         require(len(rows)<=256,"Limite de decisões alcançado.")
         folder=base.parent/"mlu_sandbox_narrativa";folder.mkdir(exist_ok=True);safe_dir(folder)
         raw=json.dumps({"scope":scope(view),"rows":rows},ensure_ascii=False,separators=(",",":")).encode()

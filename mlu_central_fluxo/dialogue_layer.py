@@ -1,0 +1,141 @@
+"""Deterministic additional conversation episodes. No I/O, no official effects."""
+from market_store import day
+
+CHOICES={"reflect":"Explicar o contexto sem assumir uma meta",
+         "commit":"Assumir a meta: pelo menos uma vitória nos próximos dois resultados",
+         "listen":"Ouvir a avaliação e manter o acompanhamento",
+         "free":"Responder livremente (sem meta presumida)"}
+KEYS=("board","squad","dressing_room","fans","press")
+LIMIT=.30
+HALF_LIFE=10
+
+def results(view):
+    f=view["factual"];p=view["flow"]["ocr"].get("partial");n=f["next_match"]
+    rows=[*f["history"],f["pending_match"]]
+    if p and p.get("identity_ok") and p.get("score"):
+        rows.append({**n,"result":{"final_score":p["score"]},"report_sha256":p["report_sha256"]})
+        rows.extend(view["flow"]["continuous"]["matches"])
+    out=[]
+    for m in rows:
+        score=m["result"]["final_score"];home=m["venue"]=="home"
+        gf,ga=(score["home"],score["away"]) if home else (score["away"],score["home"])
+        out.append({"id":m["match_id"],"date":m["date"],"round":m["round"],"gf":gf,"ga":ga,
+                    "opponent":m["away"] if home else m["home"],"source":m.get("report_sha256") or "match:"+m["match_id"],
+                    "result":"V" if gf>ga else "D" if gf<ga else "E"})
+    return sorted(out,key=lambda m:(m["date"],m["round"],m["id"]))
+
+def age(now,then):
+    return max(0,(day(now)-day(then)).days)
+
+def dialogue_candidates(view,key):
+    games=results(view);catalog={};last=None;last_index=-99;counts={}
+    # First post-R16 opportunity, then at least 3 accepted results and 9 career days apart.
+    # No RNG, no wall clock, no generation from page visits, no forced crises.
+    for i,m in enumerate(games):
+        if m["round"]<=16 or i-last_index<3 or (last and age(m["date"],last)<9):continue
+        recent=games[max(0,i-2):i+1];trend="".join(x["result"] for x in recent)
+        if trend.count("D")>=2:
+            audience="Diretoria";style="Pragmática: cobra critérios e evita promessas vagas."
+            title="Reunião de avaliação com a diretoria"
+            question="O recorte recente tem derrotas. Qual compromisso realista você assume para os próximos resultados?"
+            severity=2;half=8;public=False
+        elif m["result"]=="V":
+            audience="Imprensa";style="Analítica: pede coerência e continuidade, não euforia."
+            title="Entrevista sobre continuidade"
+            question="A vitória contra "+m["opponent"]+" é uma referência positiva. Como pretende sustentar a evolução?"
+            severity=1;half=7;public=True
+        else:
+            audience="Torcida";style="Exigente, mas paciente: valoriza clareza e evita cobranças pessoais."
+            title="Pergunta da arquibancada"
+            question="Depois do resultado contra "+m["opponent"]+", o que podemos esperar da próxima sequência?"
+            severity=1.5;half=6;public=True
+        count=counts.get(audience,0);counts[audience]=count+1
+        if count%2:
+            if audience=="Diretoria":
+                title="Diretoria pede um plano de reação";question="Com base nos resultados recentes, como pretende medir a recuperação sem prometer uma mudança que ainda não aconteceu?"
+            elif audience=="Imprensa":
+                title="Entrevista: regularidade em discussão";question="O resultado contra "+m["opponent"]+" dá margem para continuidade. Que critério usará nas próximas duas partidas?"
+            else:
+                title="Arquibancada pergunta sobre prioridades";question="O recorte atual pede clareza. Qual será a prioridade nos próximos resultados?"
+        k=key("dialogue",m["id"],m["source"])
+        catalog[k]={"id":k,"kind":"dialogue","title":title,"detail":question,
+                    "context":"Resultados recentes: "+trend+" (V/E/D) · R"+str(m["round"])+". Cena inteiramente simulada.",
+                    "anchor":m["date"],"anchor_match":m["id"],"source":m["source"],"audience":audience,
+                    "personality":style,"choices":{**CHOICES},"severity_base":severity,"half_life":half,"public":public}
+        last=m["date"];last_index=i
+    return games,catalog
+
+def contributions(items,asof):
+    if not asof:return dict.fromkeys(KEYS,0)
+    delta=dict.fromkeys(KEYS,0.0)
+    for date,sign in items:
+        if date>asof:continue
+        decay=2**(-age(asof,date)/HALF_LIFE)
+        for k,v in zip(KEYS,(.12,.04,.07,.11,.09)):
+            delta[k]+=sign*v*decay
+    return {k:round(max(-LIMIT,min(LIMIT,v)),2) for k,v in delta.items()}
+
+def project(view,rows,key):
+    games,catalog=dialogue_candidates(view,key)
+    now=games[-1]["date"];saved={r["case"]:r for r in rows if r["kind"]=="dialogue"}
+    active={};feed=[];impact=[];evaluated={}
+    def card(k,suffix,c,date,title,body,private=False,phase="dialogue",kind="storylet"):
+        return {"id":k+":"+suffix,"class":kind,"phase":phase,"title":title,"text":body,
+                "date":date,"origin":"fiction","handoff":True,"audience":c["audience"],"private":private}
+    # A promise is an explicit choice, never inferred from a free response.
+    # Only subsequent results after the decision date count; same-day ambiguity excluded.
+    for k,r in saved.items():
+        c=catalog.get(k)
+        if not c or r["choice"]!="commit":continue
+        later=[m for m in games if m["date"]>r["date"]][:2]
+        hits=sum(m["result"]=="V" for m in later)
+        if len(later)<2:
+            evaluated[k]={"status":"monitoring","progress":str(hits)+"/1 vitória · "+str(len(later))+"/2 resultados"}
+            continue
+        done=later[-1];success=hits>=1
+        evaluated[k]={"status":"resolved" if success else "reopened","progress":str(hits)+" vitória(s) em 2 resultados"}
+        impact.append((done["date"],1 if success else -1))
+        feed.append(card(k,"evaluation",c,done["date"],"Compromisso cumprido" if success else "Compromisso não cumprido",
+                         "Meta escolhida: pelo menos uma vitória em dois resultados. "+str(hits)+" vitória(s) observada(s). Repercussão simulada; não atribui causalidade.",private=not c["public"],phase="followup" if success else "reopened"))
+        if not success:
+            follow=key("dialogue",k,"reopen")
+            catalog[follow]={**c,"id":follow,"title":"Retomada do compromisso","detail":"A meta que você assumiu não foi atingida nas duas evidências seguintes. Como responde à cobrança?",
+                             "context":"A meta anterior retorna uma única vez. Não implica crise ou punição.",
+                             "anchor":done["date"],"anchor_match":done["id"],"source":done["source"],"severity_base":min(3,c["severity_base"]+.5),
+                             "choices":{x:y for x,y in CHOICES.items() if x!="commit"},"parent":k}
+    # All opportunities derive from immutable results. An expired unanswered scene is
+    # never counted as a failure and creates no pressure.
+    for k,c in catalog.items():
+        r=saved.get(k);a=age(now,c["anchor"])
+        recent=sum(m["date"]>c["anchor"] for m in games)
+        severity=round(c["severity_base"]*2**(-a/c["half_life"]),2)
+        if r:
+            choice=CHOICES[r["choice"]]
+            reply=r.get("answer","")
+            private=not c["public"]
+            feed.append(card(k,"decision",c,r["date"],"Conversa do treinador: "+c["title"],
+                             choice+" · FICÇÃO",private=private))
+            if reply:
+                feed.append(card(k,"answer",c,r["date"],"Resposta do treinador: "+c["title"],reply,private=private,kind="dialogue_response"))
+            result=evaluated.get(k)
+            if result and result["status"]=="monitoring":
+                active[k]={**c,"status":"monitoring","decision":choice,"answer":reply,"progress":result["progress"],"severity":severity}
+            elif not result:
+                feed.append(card(k,"response",c,r["date"],"Repercussão da conversa",
+                                 "Resposta registrada. A pauta fica encerrada sem promessa esportiva presumida; não há avaliação de tom ou sentimento real.",private=private,
+                                 kind="storylet" if private else "editorial_reaction"))
+            continue
+        if recent>=2 or a>=2*c["half_life"]:
+            expiry=next((m["date"] for i,m in enumerate([x for x in games if x["date"]>c["anchor"]]) if i>=1 or age(m["date"],c["anchor"])>=2*c["half_life"]),now)
+            feed.append(card(k,"expired",c,expiry,"Pauta perdeu prioridade: "+c["title"],
+                             "Cena simulada não respondida; nenhuma penalidade ou compromisso assumido.",private=not c["public"]))
+            continue
+        previous=sorted((x for x in saved.values() if x["case"]!=k and x["date"]<c["anchor"] and catalog.get(x["case"],{}).get("audience")==c["audience"]),key=lambda r:r["date"])
+        if previous:
+            prior=previous[-1];reference=prior.get("answer") or CHOICES[prior["choice"]]
+            if len(reference)>180:reference=reference[:177]+"…"
+            c={**c,"context":c["context"]+" Na conversa anterior deste interlocutor ("+prior["date"]+"), ficou registrada a posição: "+reference+". Nenhuma promessa implícita é inferida."}
+        active[k]={**c,"status":"open","severity":severity}
+        feed.append(card(k,"opened",c,c["anchor"],c["title"],c["detail"],private=not c["public"],kind="editorial_proposal" if c["public"] else "storylet"))
+    return {"cases":active,"feed":feed,"delta":contributions(impact,now),
+            "previousDelta":contributions(impact,games[-2]["date"] if len(games)>1 else None)}
