@@ -325,13 +325,15 @@ function priorCollective(k){
  const i=storyMatches.findIndex(m=>m.id===k.id),prev=storyMatches[i-1];if(!prev)return null;
  const r=[r16Response,...nextResponses].find(x=>x?.match===prev.id);
  const earlier=r||((data.factual.pending_match.match_id===prev.id&&session.response)?{text:session.response.text}:null);
- return earlier?{round:prev.round,text:earlier.text.length>180?earlier.text.slice(0,177)+"…":earlier.text}:null;
+ return earlier?{round:prev.round,text:earlier.text.length>180?earlier.text.slice(0,177)+"…":earlier.text,interpretation:(data.statement_memory||[]).find(x=>x.id===prev.id)?.interpretation}:null;
 }
 function laterQuestion(m){
  const k=storyFor(m);if(!k)return null;
  const t=(storyModel?.log||[]).find(x=>x.matchId===k.id&&["followup","reopened"].includes(x.phase)&&x.rule==="concede_at_most_one");
- const question=editorialContext(k)?.question||(t?(t.phase==="followup"?"A meta defensiva foi atingida no placar observado. O que pretende manter?":"A meta defensiva não foi atingida. Qual será a prioridade agora?"):(editorialCycle().questions[k.id]?.text||(k.gf>k.ga?"O que pretende manter depois da vitória?":k.gf<k.ga?"Qual será a prioridade após a derrota?":"Depois do empate, o que precisa ser priorizado?")));
- return {id:"question:"+k.id+":post",class:"continuous_question",match_id:k.id,title:question,text:(editorialContext(k)?.context||"Pauta editorial baseada na prévia; não presume lances.")+(priorCollective(k)?" Na coletiva anterior (R"+priorCollective(k).round+"), você declarou: “"+priorCollective(k).text+"”. A imprensa pede continuidade ou revisão da sua posição, sem presumir promessa.":""),date:k.date,batch:m.batch,round:k.round};
+ const prior=priorCollective(k);
+ const follow=prior?.interpretation?.uncertain?null:({critique:"O que mudou desde a sua avaliação crítica?",praise:"O que pretende manter após o reconhecimento anterior?",justification:"O contexto que apresentou na última coletiva ainda se aplica?",commitment:"Como pretende acompanhar o compromisso declarado?",promise:"Como pretende transformar a declaração em ações acompanháveis?",opinion:"O resultado recente mudou a sua avaliação?",intention:"Como avalia a continuidade da intenção declarada?"}[["commitment","promise","critique","praise","justification","opinion","intention"].find(t=>prior?.interpretation?.types?.includes(t))]);
+ const question=(!t&&follow)||editorialContext(k)?.question||(t?(t.phase==="followup"?"A meta defensiva foi atingida no placar observado. O que pretende manter?":"A meta defensiva não foi atingida. Qual será a prioridade agora?"):(editorialCycle().questions[k.id]?.text||(k.gf>k.ga?"O que pretende manter depois da vitória?":k.gf<k.ga?"Qual será a prioridade após a derrota?":"Depois do empate, o que precisa ser priorizado?")));
+ return {id:"question:"+k.id+":post",class:"continuous_question",match_id:k.id,title:question,text:(editorialContext(k)?.context||"Pauta editorial baseada na prévia; não presume lances.")+(prior?" Na coletiva anterior (R"+prior.round+"), você declarou: “"+prior.text+"”. A imprensa pede continuidade ou revisão da sua posição, sem presumir promessa.":""),date:k.date,batch:m.batch,round:k.round};
 }
 function laterResponse(m){
  const q=laterQuestion(m),r=nextResponses.find(x=>x.match===m.match_id);
@@ -511,13 +513,18 @@ function planItem(){
 const handoffData=()=>data?.handoff||{cases:[],feed:[],availability:[],windows:[]};
 let handoffBusy=false,handoffMessage="",handoffDrafts={};
 const handoffInput=c=>"handoff-answer-"+c.replace(":","-");
+function boardObjectives(){
+ const o=handoffData().objectives;if(!o)return "";
+ const trend=o.confidence>o.previous?"em melhora":o.confidence<o.previous?"em queda":"estável";
+ return '<section class="panel"><div class="panel-title"><h2>Avaliação da diretoria</h2>'+badge("SIMULAÇÃO","proposal")+'</div><h3>'+text(o.pressure)+' · '+text(trend)+'</h3><p class="small">Sinal narrativo '+num(o.confidence,2)+' (limite ±0,30); não modifica os indicadores oficiais.</p><p>'+text(o.official)+'</p>'+o.goals.map(g=>'<div class="issue-item"><strong>'+text(g.name)+'</strong><p>'+text(g.detail)+'</p></div>').join("")+'<p class="footnote">Recorte de até cinco resultados observados, incluindo prévias não aplicadas. Não pressupõe metas de título, acesso ou orçamento global.</p></section>';
+}
 function handoffCases(){
  const h=handoffData(), cases=h.cases,disabled=handoffBusy||data.integrity.mode!=="lab_verified";
  return '<section class="panel"><h2>Acompanhamento do treinador</h2><p>Conversas simuladas geradas a partir de registros da carreira. Escolhas e respostas persistem no sandbox.</p>'+
  (h.error?'<p class="callout">'+text(h.error)+'</p>':cases.length?cases.map(c=>'<div class="issue-item"><span class="small muted">'+text(c.audience)+'</span><h3>'+text(c.title)+'</h3><p>'+text(c.detail)+'</p>'+
  (c.context?'<p class="small muted">'+text(c.context)+'</p>':'')+(c.personality?'<p class="small">'+text(c.personality)+'</p>':'')+
  (c.severity!==undefined?'<p class="small muted">Gravidade '+num(c.severity,2)+' / 3 · meia-vida '+c.half_life+' dias</p>':'')+
- (c.status==="open"?'<p>'+text(c.question||"Como responde?")+'</p><label for="'+text(handoffInput(c.id))+'">Resposta do treinador (opcional com uma escolha; obrigatória na resposta livre)</label><textarea id="'+text(handoffInput(c.id))+'" data-handoff-answer="'+text(c.id)+'" maxlength="1000" rows="3">'+text(handoffDrafts[c.id]||"")+'</textarea><div class="story-choices">'+Object.entries(c.choices).map(([k,v])=>'<button class="story-choice" data-handoff-case="'+text(c.id)+'" data-handoff-choice="'+text(k)+'" '+(disabled?"disabled":"")+'>'+text(v)+'</button>').join("")+'</div>':'<p>'+badge(c.status==="monitoring"?"EM ACOMPANHAMENTO":"SEM PAUTA ATUAL","analysis-tone")+' '+text(c.decision)+'</p>'+(c.answer?'<blockquote>'+text(c.answer)+'</blockquote>':'')+(c.progress?'<p>'+text(c.progress)+'</p>':''))+'</div>').join(""):'<p>Nenhuma nova decisão complementar necessária.</p>')+
+ (c.status==="open"?'<p>'+text(c.question||"Como responde?")+'</p><label for="'+text(handoffInput(c.id))+'">Resposta do treinador (opcional com uma escolha; obrigatória na resposta livre). Apenas a meta explícita de vencer uma das próximas duas partidas pode ser acompanhada automaticamente em uma nova conversa.</label><textarea id="'+text(handoffInput(c.id))+'" data-handoff-answer="'+text(c.id)+'" maxlength="1000" rows="3">'+text(handoffDrafts[c.id]||"")+'</textarea><div class="story-choices">'+Object.entries(c.choices).map(([k,v])=>'<button class="story-choice" data-handoff-case="'+text(c.id)+'" data-handoff-choice="'+text(k)+'" '+(disabled?"disabled":"")+'>'+text(v)+'</button>').join("")+'</div>':'<p>'+badge(c.status==="monitoring"?"EM ACOMPANHAMENTO":"SEM PAUTA ATUAL","analysis-tone")+' '+text(c.decision)+'</p>'+(c.answer?'<blockquote>'+text(c.answer)+'</blockquote>':'')+(c.progress?'<p>'+text(c.progress)+'</p>':''))+'</div>').join(""):'<p>Nenhuma nova decisão complementar necessária.</p>')+
  '<p role="status" id="handoff-status">'+text(handoffMessage)+'</p></section>';
 }
 function preparationView(){
@@ -528,7 +535,7 @@ function preparationView(){
  (h.availability.length?h.availability.map(p=>'<div class="issue-item"><strong>'+text(p.player)+'</strong><p>'+text(p.status)+'</p></div>').join(""):'<p>Nenhum impedimento ou chegada pendente nos registros atuais. Isso não confirma disponibilidade do elenco.</p>')+
  link("Ver elenco","elenco","secondary small")+'</section><section class="panel"><h2>Mercado e janela</h2>'+
  (h.windows.length?h.windows.map(w=>'<p>'+text(w.code)+' · '+date(w.date)+' a '+date(w.end)+'</p>').join(""):'<p>Sem janela observada para a próxima data.</p>')+
- '<small>Nenhuma negociação é efetivada automaticamente.</small>'+link("Ver mercado","mercado","secondary small")+'</section>'+targetCard()+marketPending()+squadPending()+'</div></div>';
+ '<small>Nenhuma negociação é efetivada automaticamente.</small>'+link("Ver mercado","mercado","secondary small")+'</section>'+targetCard()+boardObjectives()+marketPending()+squadPending()+'</div></div>';
 }
 async function saveHandoff(c,k){
  if(handoffBusy||!data.handoff||data.handoff.error)return;
@@ -866,7 +873,7 @@ function mainView(){
  (session.response?'<article class="panel news-card">'+badge("COLETIVA • FICÇÃO DA SESSÃO","proposal")+'<h3>'+text(responseItem().title)+'</h3><p class="quote-text">“'+text(responseItem().text)+'”</p><div class="actions">'+link("Ver coletiva","coletiva")+link("Ver imprensa","imprensa","secondary small")+'</div></article>':
  '<article class="panel news-card">'+badge("PAUTA • NÃO REGISTRADA","proposal")+'<h3>'+text(q.title)+'</h3><p>'+text(q.text)+'</p><div class="actions">'+link("Ver coletiva","coletiva")+'</div></article>')))+
  recentMatches()+'</div>'+
- '<div class="stack hub-side">'+calendarSummary()+storySummary()+targetCard()+squadPending()+narrativeIndicators()+continuousPanel()+cyclePanel()+officialIndicators()+'</div></div>';
+ '<div class="stack hub-side">'+calendarSummary()+storySummary()+targetCard()+boardObjectives()+squadPending()+narrativeIndicators()+continuousPanel()+cyclePanel()+officialIndicators()+'</div></div>';
 }
 function matchesTabs(active){
  return '<nav class="tabs" aria-label="Partidas">'+[[partial()?"partidas/r16":"partidas",partial()?"Revisão R16":"Pré-jogo R16"],["partidas/r15","Revisão R15"],["historico","Histórico"]].map(([r,l])=>'<a class="tab" href="#'+r+'" '+(active===r?'aria-current="page"':"")+'>'+l+'</a>').join("")+'</nav>';
@@ -976,7 +983,7 @@ function backstageView(){
  const model=storyModel, active=model?.active||[], closed=model?.closed||[];
  return '<div class="two-col"><div class="stack">'+(active.length?active.map(storyEventCard).join(""):'<section class="panel empty-state">'+badge("FICÇÃO · SANDBOX","proposal")+'<h2>'+(storySuspended?"Memória narrativa suspensa":"Nenhum acontecimento ativo")+'</h2><p>'+(storySuspended?text(storyNotice):"A regra não força um acontecimento a cada partida. O sistema reavalia quando novas evidências reais chegam.")+'</p></section>')+
  (closed.length?'<section class="panel"><details><summary>Pautas encerradas ('+closed.length+')</summary>'+closed.map(e=>'<div class="issue-item"><strong>'+text(e.title)+'</strong><p>'+text(narrativeStatus(e))+' · '+date(e.lastDate)+'</p></div>').join("")+'</details></section>':'')+
- targetCard()+consequencePanel()+handoffCases()+marketPending()+squadPending()+sessionHistory()+'</div><div class="stack">'+calendarSummary()+nextEvidencePanel()+storyMemoryCard()+'<section class="panel"><h2>Validação da continuidade</h2><p id="replay-audit" role="status">Consultando replay do diário…</p></section>'+'<section class="panel"><h2>Regras de continuidade</h2><p>Uma pauta de decisão ativa por vez; a diretoria pode acompanhar metas sem criar outra decisão. Repetição limitada pelo intervalo de cada pauta. A prioridade diminui com os dias da carreira; novas partidas comprovadas resolvem ou reabrem pendências.</p><p class="footnote">As metas e cenas seguem regras locais; Qwen seleciona somente pautas e reações editoriais fictícias. A data do Windows e cliques não avançam a carreira.</p></section>'+officialIndicators()+narrativeIndicators()+'</div></div>';
+ targetCard()+consequencePanel()+handoffCases()+marketPending()+squadPending()+sessionHistory()+'</div><div class="stack">'+calendarSummary()+boardObjectives()+nextEvidencePanel()+storyMemoryCard()+'<section class="panel"><h2>Validação da continuidade</h2><p id="replay-audit" role="status">Consultando replay do diário…</p></section>'+'<section class="panel"><h2>Regras de continuidade</h2><p>Uma pauta de decisão ativa por vez; a diretoria pode acompanhar metas sem criar outra decisão. Repetição limitada pelo intervalo de cada pauta. A prioridade diminui com os dias da carreira; novas partidas comprovadas resolvem ou reabrem pendências.</p><p class="footnote">As metas e cenas seguem regras locais; Qwen seleciona somente pautas e reações editoriais fictícias. A data do Windows e cliques não avançam a carreira.</p></section>'+officialIndicators()+narrativeIndicators()+'</div></div>';
 }
 function historyView(){
  const matches=[...data.factual.history,data.factual.pending_match].reverse().filter(m=>historyFilter==="all"||m.status===historyFilter),p=partial();

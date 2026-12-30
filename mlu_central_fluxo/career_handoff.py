@@ -3,6 +3,8 @@ import json, os, re, tempfile, threading
 from narrative_store import safe_dir, read_file, strict_json, hash_bytes, require, Conflict
 from market_store import scope, identity, day
 import dialogue_layer as D
+import statement_intent as I
+import season_objectives
 
 FILE="acompanhamento_v1.json"
 LOCK=threading.RLock()
@@ -92,7 +94,7 @@ def project(journal,view):
         choice=CHOICES[r["kind"]][r["choice"]]
         feed.append(card(r,"decision","Decisão do treinador: "+r["title"],choice+" · Compromisso narrativo; não modifica o PES.",r["date"]))
         if r.get("answer"):
-            feed.append({**card(r,"answer","Resposta individual do treinador",r["answer"],r["date"]),"private":True})
+            feed.append({**card(r,"answer","Resposta individual do treinador",r["answer"],r["date"]),"private":True,"interpretation":I.interpret(r["answer"])})
         if r["choice"]=="communicate":
             feed.append({**card(r,"reaction","Torcida acompanha a posição do treinador","Repercussão simulada: expectativa por confirmação oficial, sem tratar a negociação como concluída.",r["date"]),"class":"editorial_reaction","audience":"Torcida"})
         if k in closed:
@@ -110,7 +112,7 @@ def project(journal,view):
         if following and r["kind"]!="prep":
             feed.append(card(r,"followup","Compromisso volta à pauta",r["title"]+". Decisão anterior: "+choice+". Após nova partida, a pendência continua registrada; acompanhar sem presumir causa ou resolução.",following))
     cases.sort(key=lambda c:(c["status"]!="open",c["kind"]=="prep",c["id"]))
-    return {"revision":journal["revision"],"cases":cases,"feed":feed,"availability":availability,"windows":windows,"observed":observed,"delta":extra["delta"],"previousDelta":extra["previousDelta"]}
+    return {"revision":journal["revision"],"cases":cases,"feed":feed,"availability":availability,"windows":windows,"observed":observed,"delta":extra["delta"],"previousDelta":extra["previousDelta"],"objectives":season_objectives.project(view,journal["rows"],extra)}
 
 def append(base,view,expected,case,choice,answer=""):
     with LOCK:

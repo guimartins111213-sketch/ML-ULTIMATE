@@ -23,6 +23,7 @@ import narrative_store
 import market_store
 import squad_store
 import career_handoff
+import statement_intent
 import calendar_store
 import evidence_intake
 import evidence_projection
@@ -326,6 +327,7 @@ def handler_factory(base, port, file_manifest):
                     except (ValueError,OSError,TypeError,KeyError) as exc:r["squad"]={"error":str(exc),"players":[],"matches":[],"feed":[],"pending":[]}
                     try:r["handoff"]=career_handoff.project(career_handoff.read(base,r),r)
                     except (ValueError,OSError,TypeError,KeyError) as exc:r["handoff"]={"error":str(exc),"cases":[],"feed":[],"availability":[],"windows":[]}
+                    r["statement_memory"]=statement_intent.public_collectives(base,r)
                     self.send_payload(200,json.dumps(r,ensure_ascii=False,allow_nan=False).encode(),"application/json; charset=utf-8",head)
                 elif path=="/api/importacao/status":
                     manifest_files(base)

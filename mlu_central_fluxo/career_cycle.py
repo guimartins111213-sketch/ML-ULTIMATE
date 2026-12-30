@@ -62,13 +62,13 @@ def fallback(m):
        "focus":main,"tone":["direto","analise"][key%2],
        "reaction":allowed_reactions(m)[key%len(allowed_reactions(m))]},m)
 
-def payload(m):
+def payload(m,context=()):
     factual={k:m[k] for k in ("match_id","date","round","home","away","venue","result","report_sha256")}
     return {"model":E.MODEL,"stream":False,"think":False,"format":contract(m),
       "options":{"temperature":0,"num_predict":256},
-      "messages":[{"role":"system","content":"Você seleciona uma pauta fictícia de futebol no sandbox. Use apenas os IDs permitidos. Não gere texto livre, fatos, resultados, citações, nomes, mudanças de estado ou informações não comprovadas. Responda apenas com o JSON do contrato."},
+      "messages":[{"role":"system","content":"Você seleciona uma pauta fictícia de futebol no sandbox. Use apenas os IDs permitidos. O contexto anterior contém categorias de falas simuladas, nunca fatos ou promessas confirmadas. Não gere texto livre, fatos, resultados, citações, nomes, mudanças de estado ou informações não comprovadas. Responda apenas com o JSON do contrato."},
       {"role":"user","content":E.json_bytes({"match":factual,"focus":{x:E.CATALOG[x][0] for x in E.choices(m)},
-      "tone":{"direto":"manchete direta","analise":"manchete de análise"},"reaction":allowed_reactions(m)}).decode()}]}
+      "tone":{"direto":"manchete direta","analise":"manchete de análise"},"reaction":allowed_reactions(m),"prior_statement_categories":list(context)}).decode()}]}
 
 def accepted_matches(view):
     # New accepted previews only; R16 and previous matches are never backfilled automatically.
@@ -140,7 +140,8 @@ def process_one(base,C,m,allow_qwen,transport=None):
     except FileExistsError:return read_record(base,C,m)
     if not allow_qwen:return _validate_record(r,m)
     try:
-        raw=(transport or E.local_call)(payload(m))
+        import statement_intent
+        raw=(transport or E.local_call)(payload(m,statement_intent.editorial_context(base,v,m)))
     except Exception:
         r.update(status="rejected",reason="transport")
     else:

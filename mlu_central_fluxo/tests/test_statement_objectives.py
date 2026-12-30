@@ -1,0 +1,67 @@
+"""Narrative intent, board assessment and Qwen input; isolated synthetic data only."""
+import json, tempfile, unittest, subprocess
+from pathlib import Path
+from test_continuity import ROOT,C,base_view,fixture
+import continuity as Q, statement_intent as I, dialogue_layer as D, season_objectives as O
+import career_handoff as H, career_cycle as F
+
+class Intelligence(unittest.TestCase):
+    def test_intents_and_ambiguity(self):
+        for text,kind in [
+            ("Acho que a equipe pode evoluir.","opinion"),("Critico nossa organização.","critique"),
+            ("Parabéns pelo esforço.","praise"),("Mudamos porque havia necessidade.","justification"),
+            ("Prometo trabalhar mais.","promise"),("Me comprometo a ouvir o grupo.","commitment"),
+            ("Vamos tentar melhorar.","intention")]:
+            self.assertIn(kind,I.interpret(text)["types"])
+        exact="Me comprometo a vencer pelo menos uma das próximas duas partidas."
+        self.assertEqual(I.interpret(exact)["goal"],"win_one_next_two")
+        for text in ("Não "+exact,"Se possível, "+exact,"Ele disse: "+exact,'"'+exact+'"',exact+" Talvez.",exact+" Mas não garanto.", "Prometo vencer uma das próximas duas partidas?"):
+            self.assertIsNone(I.interpret(text)["goal"],text)
+        self.assertNotIn("promise",I.interpret("Não prometo uma vitória.")["types"])
+        self.assertNotIn("commitment",I.interpret("Se vencer, me comprometo com a meta.")["types"])
+        self.assertIsNone(I.interpret("Vamos trabalhar para vencer.")["goal"])
+    def test_continuity_context_and_objectives(self):
+        with tempfile.TemporaryDirectory() as td:
+            base=Path(td)/"central";base.mkdir();v,_=base_view()
+            # Replay with real shared JS rules; a valid older prefix diary.
+            script="""const S=require('./web/storylets.js'),M=require('./web/narrative_memory.js'),fs=require('fs');const v=JSON.parse(fs.readFileSync(0,'utf8')),ms=S.snapshots(v);console.log(M.encode(M.context(v,ms),S.fresh(ms),{...M.empty(),response16:{match:ms.at(-1).id,text:'Critico a organização porque precisamos melhorar.'}},ms,S,'Internacional:2027'));"""
+            raw=subprocess.check_output(["node","-e",script],input=json.dumps(v),text=True,cwd=ROOT).strip()
+            folder=base.parent/"mlu_sandbox_narrativa";folder.mkdir();diary=folder/"diario_c_v2.json";diary.write_text(json.dumps({"raw":raw}))
+            # Replay subprocess reads UI rule files at base.
+            (base/"replay_server.cjs").write_bytes((ROOT/"replay_server.cjs").read_bytes())
+            import shutil;shutil.copytree(ROOT/"web",base/"web")
+            def add(r,date,gf,ga):
+                fixture(base.parent/Q.FOLDER/Q.BATCHES/f"{r-16:03}",r,date,"Internacional","Clube fictício "+str(r),gf,ga)
+                v["flow"]["continuous"]=Q.load(base,C,v["integrity"],v["flow"]["ocr"],v["factual"]["next_match"],set())
+            add(17,"2027-07-02",1,0)
+            first=next(iter(D.dialogue_candidates(v,H.key)[1]))
+            rows=[{"case":first,"kind":"dialogue","choice":"free","title":"Teste","date":"2027-07-02","answer":"Prometo vencer uma das próximas duas partidas."}]
+            self.assertIn("0/1",D.project(v,rows,H.key)["cases"][first]["progress"])
+            add(18,"2027-07-06",0,1);add(19,"2027-07-10",0,1)
+            h=D.project(v,rows,H.key)
+            self.assertLess(h["delta"]["board"],0)
+            self.assertEqual(sum(x["id"]==first+":evaluation" for x in h["feed"]),1)
+            self.assertEqual(len([x for x in h["cases"].values() if x.get("parent")==first]),1)
+            v["market"]={"latest":[{"status":"proposal","direction":"in","date":"2027-07-10","fee":200,"budget":100}]}
+            o=O.project(v,rows,h)
+            self.assertIn("Não há objetivos oficiais",o["official"]);self.assertIn("1/1",o["goals"][2]["detail"])
+            self.assertIn("1 não cumprido",o["goals"][3]["detail"])
+            self.assertLessEqual(abs(o["confidence"]),.30)
+            add(20,"2027-07-14",0,1)
+            board=[c for c in D.dialogue_candidates(v,H.key)[1].values() if c["audience"]=="Diretoria"][0]
+            rows.append({"case":board["id"],"kind":"dialogue","choice":"free","title":"Teste interno","date":"2027-07-14","answer":"Parabéns. Informação privada."})
+            (folder/H.FILE).write_text(json.dumps({"scope":H.scope(v),"rows":rows}))
+            m=F.accepted_matches(v)[-1]
+            context=I.editorial_context(base,v,m)
+            self.assertEqual(context,[{"source":"collective","types":["critique","justification"]},{"source":"dialogue","types":["promise"]}])
+            packet=F.payload(m,context);data=json.loads(packet["messages"][1]["content"])
+            self.assertEqual(packet["format"],F.contract(m))
+            self.assertEqual(data["prior_statement_categories"],context)
+            self.assertNotIn("Informação privada",json.dumps(packet,ensure_ascii=False))
+            self.assertEqual(json.loads(diary.read_text())["raw"],raw)
+            # Future board reply remains private even with a later target.
+            self.assertEqual(I.editorial_context(base,v,{**m,"date":"2027-07-20"}),context)
+            # Divergent source diary never contributes context.
+            bad=json.loads(raw);bad["refs"][-1][1]="ocr:"+"b"*64;diary.write_text(json.dumps({"raw":json.dumps(bad)}))
+            self.assertEqual(I.public_collectives(base,v),[])
+if __name__=="__main__":unittest.main()

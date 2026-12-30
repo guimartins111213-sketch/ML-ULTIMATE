@@ -1,5 +1,6 @@
 """Deterministic additional conversation episodes. No I/O, no official effects."""
 from market_store import day
+import statement_intent as I
 
 CHOICES={"reflect":"Explicar o contexto sem assumir uma meta",
          "commit":"Assumir a meta: pelo menos uma vitória nos próximos dois resultados",
@@ -82,11 +83,11 @@ def project(view,rows,key):
     def card(k,suffix,c,date,title,body,private=False,phase="dialogue",kind="storylet"):
         return {"id":k+":"+suffix,"class":kind,"phase":phase,"title":title,"text":body,
                 "date":date,"origin":"fiction","handoff":True,"audience":c["audience"],"private":private}
-    # A promise is an explicit choice, never inferred from a free response.
+    # Explicit choice or exact standalone measurable free commitment; no inferred promises.
     # Only subsequent results after the decision date count; same-day ambiguity excluded.
     for k,r in saved.items():
         c=catalog.get(k)
-        if not c or r["choice"]!="commit":continue
+        if not c or not (r["choice"]=="commit" or (r["choice"]=="free" and I.interpret(r.get("answer",""))["goal"]=="win_one_next_two")):continue
         later=[m for m in games if m["date"]>r["date"]][:2]
         hits=sum(m["result"]=="V" for m in later)
         if len(later)<2:
@@ -116,13 +117,13 @@ def project(view,rows,key):
             feed.append(card(k,"decision",c,r["date"],"Conversa do treinador: "+c["title"],
                              choice+" · FICÇÃO",private=private))
             if reply:
-                feed.append(card(k,"answer",c,r["date"],"Resposta do treinador: "+c["title"],reply,private=private,kind="dialogue_response"))
+                feed.append({**card(k,"answer",c,r["date"],"Resposta do treinador: "+c["title"],reply,private=private,kind="dialogue_response"),"interpretation":I.interpret(reply)})
             result=evaluated.get(k)
             if result and result["status"]=="monitoring":
                 active[k]={**c,"status":"monitoring","decision":choice,"answer":reply,"progress":result["progress"],"severity":severity}
             elif not result:
                 feed.append(card(k,"response",c,r["date"],"Repercussão da conversa",
-                                 "Resposta registrada. A pauta fica encerrada sem promessa esportiva presumida; não há avaliação de tom ou sentimento real.",private=private,
+                                 "Resposta registrada ("+I.summary(reply)+"). A pauta fica encerrada sem meta esportiva verificável assumida; não há avaliação de sentimento real.",private=private,
                                  kind="storylet" if private else "editorial_reaction"))
             continue
         if recent>=2 or a>=2*c["half_life"]:
@@ -134,7 +135,9 @@ def project(view,rows,key):
         if previous:
             prior=previous[-1];reference=prior.get("answer") or CHOICES[prior["choice"]]
             if len(reference)>180:reference=reference[:177]+"…"
-            c={**c,"context":c["context"]+" Na conversa anterior deste interlocutor ("+prior["date"]+"), ficou registrada a posição: "+reference+". Nenhuma promessa implícita é inferida."}
+            c={**c,"context":c["context"]+" Na conversa anterior deste interlocutor ("+prior["date"]+"), ficou registrada a posição: "+reference+". "+(I.followup(prior.get("answer","")) or "Nenhuma promessa implícita é inferida.")}
+        if previous and I.followup(previous[-1].get("answer","")):
+            c={**c,"detail":I.followup(previous[-1]["answer"])+" "+c["detail"]}
         active[k]={**c,"status":"open","severity":severity}
         feed.append(card(k,"opened",c,c["anchor"],c["title"],c["detail"],private=not c["public"],kind="editorial_proposal" if c["public"] else "storylet"))
     return {"cases":active,"feed":feed,"delta":contributions(impact,now),
