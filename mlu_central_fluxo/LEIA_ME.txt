@@ -125,3 +125,26 @@ Aceitacao ainda necessaria no PC: executar a pre-checagem, observar o Hub
 em navegador real, conferir a importacao OCR de captura real ja existente
 em copia isolada e, se desejado, uma tentativa Qwen real por partida de
 teste isolada. Nenhuma partida oficial deve ser simulada para testar.
+
+ROTEIRO DEFINITIVO — ACEITACAO DA BETA (sem avancar a carreira)
+- No PowerShell, dentro do clone ML-ULTIMATE: git pull --ff-only
+  Depois execute o atualizador acima, que reconhece a versao de origem
+  e verifica os hashes. Nao substitua a raiz do laboratorio pelo clone.
+- Antes de importar partidas, execute VALIDAR_CENTRAL.cmd e ABRIR_CENTRAL.cmd.
+  Na Central, confira Revisao 4 / 2 partidas aplicadas, R16 em previa
+  parcial; na memoria, confira se suas decisoes/coletivas foram restauradas.
+  Os indicadores oficiais devem permanecer os mesmos.
+- Para validar OCR/Qwen sem tocar na carreira, use outra copia do lab
+  preservando o layout dos diretorios, inclusive dependencias irmas
+  referenciadas pelo OCR. Use somente uma captura/lote anterior com
+  evidencias; mantenha Qwen desligado no primeiro teste. Faca F5 e
+  confirme a memoria, o proximo passo e a ausencia de duplicatas.
+  Opcional: com Qwen3:8b local ativo, permita uma unica tentativa em
+  outro lote de teste isolado elegivel, sem retry. Nao repita a partida.
+- No navegador em tamanho normal e reduzido, confira o menu, a proxima
+  acao, cards editoriais, imagens, a linha do tempo e os compromissos.
+  As redacoes e reacoes narrativas sao ficticias; as imagens do PES
+  documentam somente a partida, nao uma cena narrativa.
+- Volte a instalacao oficial sem copiar diarios ou lotes de teste.
+  Jogue normalmente. Se algum teste falhar, registre a mensagem e nao
+  apague dados nem use rollback de forma indiscriminada.

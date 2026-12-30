@@ -274,16 +274,15 @@ function editorialMedia(item){
  return {role,label:roles[role],url:legacy?"/evidencias/"+urls[role]+".webp":later?"/carreira-evidencias/"+later.batch+"/"+role:"/r16-evidencias/"+role};
 }
 function editorialCard(item){
- const kind=globalThis.MLUMatchday.kind(item), c=item.class||"", response=/response/.test(c);
- const type=item.squadSource?"Elenco":{match:"Partida",news:"Análise",press:"Coletiva",fans:"Torcida",board:"Diretoria",goal:"Compromisso",backstage:"Bastidores",market:"Mercado"}[kind];
+ const kind=globalThis.MLUMatchday.kind(item), desk=globalThis.MLUMatchday.desk(item), c=item.class||"", response=/response/.test(c);
  const legacy=["fact","analysis","session_response","editorial_proposal"].includes(c);
- const source=item.squadSource||item.marketSource?"REGISTRO DO JOGADOR · PES":c==="fact"?"FATO · PRINT":kind==="match"?"PRÉVIA OCR · NÃO APLICADA":c==="analysis"?"INTERPRETAÇÃO":c==="qwen_editorial"||c==="editorial_reaction"?cycleMode(item):kind==="press"&&!response?"PAUTA EDITORIAL":"FICÇÃO · SANDBOX";
+ const source=desk.source;
  const route=item.handoff?"preparacao":item.squadPlayer?"elenco":["backstage","board","goal"].includes(kind)||c==="storylet"||c==="reaction"?"bastidores":kind==="press"?(item.batch?"coletiva/lote/"+item.batch:legacy?"coletiva":"coletiva/r16"):kind==="market"||item.marketDeal?"mercado":item.batch?"partidas/lote/"+item.batch:legacy?"partidas/r15":"partidas/r16";
  const media=editorialMedia(item);
  const status=item.story?.status?narrativeStatus(item.story):"";
  return '<article class="panel news-card md-type editorial-card '+(media?"hub-feature":"")+'" data-kind="'+kind+'" data-event-id="'+text(item.id)+'">'+
- (media?'<a class="hub-evidence" href="#'+route+'"><img loading="lazy" alt="'+text(media.label)+' — captura do jogo" src="'+text(media.url)+'"><span>'+text(media.label)+' · evidência do jogo, não da narrativa</span></a>':"")+
- '<div class="hub-news-body"><div class="editorial-masthead"><span>'+type+'</span>'+badge(source,kind==="match"?"fact":"proposal")+'</div><h2>'+text(item.title)+'</h2>'+
+ (media?'<a class="hub-evidence" href="#'+route+'"><img loading="lazy" alt="'+text(media.label)+' — captura do jogo" src="'+text(media.url)+'"><span>'+text(media.label)+' · captura do PES</span></a>':"")+
+ '<div class="hub-news-body"><div class="editorial-masthead"><div class="editorial-desk"><strong>'+text(desk.name)+'</strong><small>'+text(desk.section)+'</small></div>'+badge(source,kind==="match"||item.squadSource||item.marketSource?"fact":"proposal")+'</div><h2>'+text(item.title)+'</h2>'+
  (response?'<blockquote class="editorial-quote">“'+text(item.text)+'”</blockquote>':'<p>'+text(item.text)+'</p>')+
  (status?'<div class="editorial-status">'+text(status)+'</div>':"")+
  (item.target?'<p class="small muted">Critério: '+text(item.target)+'</p>':"")+
@@ -723,7 +722,7 @@ function journey(){
   ["Pré-jogo R16",partial()?"Captura lida":session.plan?"Plano na narrativa":"Agenda a confirmar",partial()?"partidas/r16":"partidas",!!partial()||!!session.plan],
   ["Capturas R16",o.files.length+"/6 • "+(o.status==="candidates"?"revisar candidatos":o.status==="visual_review"?"revisão visual":o.status==="partial_review"?"prévia parcial":"sem resultado"),partial()?"partidas/r16":"partidas",false]
  ];
- return '<section class="panel journey"><div class="panel-title"><div><h2>Continuidade da carreira</h2><p class="card-subtitle">'+text(newer?.detail||"Avance a experiência sem aplicar partidas ao motor.")+'</p></div>'+link(go[0],go[1])+'</div><div class="journey-steps">'+steps.map(([label,state,target,done])=>'<a href="#'+target+'" class="journey-step '+(done?"done":"")+'"><span class="step-dot" aria-hidden="true"></span><strong>'+text(label)+'</strong><small>'+text(state)+'</small></a>').join("")+'</div>'+memoryQuickStatus()+'</section>';
+ return '<section class="panel journey"><div class="panel-title"><div><h2>Continuidade da carreira</h2><p class="next-action-label">Próxima ação do treinador</p><p class="card-subtitle">'+text(newer?.detail||"Avance a experiência sem aplicar partidas ao motor.")+'</p></div>'+link(go[0],go[1],"primary next-action")+'</div><div class="journey-steps">'+steps.map(([label,state,target,done])=>'<a href="#'+target+'" class="journey-step '+(done?"done":"")+'"><span class="step-dot" aria-hidden="true"></span><strong>'+text(label)+'</strong><small>'+text(state)+'</small></a>').join("")+'</div>'+memoryQuickStatus()+'</section>';
 }
 const partial=()=>data?.flow?.ocr?.partial||null;
 let reviewSession={sha:null,decisions:{},actions:0};
@@ -865,7 +864,7 @@ function recentMatches(){
 function mainView(){
  const r=data.factual.pending_match,n=data.factual.next_match,s=r.standings,f=data.editorial.items[0],q=data.editorial.items[1],p=partial();
  const latest=laterMatches().at(-1), match=latest?storyFor(latest):r16Match();
- const files=latest?latest.files:data.flow.ocr.files, coverRole=["01_central","04_estatisticas","05_notas"].find(role=>files?.some(f=>f.role===role));
+ const files=latest?latest.files:data.flow.ocr.files, coverRole=["04_estatisticas","05_notas","01_central"].find(role=>files?.some(f=>f.role===role));
  const image=coverRole?(latest?"/carreira-evidencias/"+latest.batch+"/":"/r16-evidencias/")+coverRole:null;
  const cover=globalThis.MLUMatchday?.cover(match,"Última partida · prévia OCR",image,latest?"#"+batchRoute(latest):"#partidas/r16")||"";
  return cover+(match?journey()+latestStandings(latest,p,s):'')+(match?'<details class="panel hub-support"><summary>Revisões anteriores e diagnóstico</summary>':'')+'<div class="two-col hero-grid">'+
@@ -884,7 +883,7 @@ function mainView(){
  (session.response?'<article class="panel news-card">'+badge("COLETIVA • FICÇÃO DA SESSÃO","proposal")+'<h3>'+text(responseItem().title)+'</h3><p class="quote-text">“'+text(responseItem().text)+'”</p><div class="actions">'+link("Ver coletiva","coletiva")+link("Ver imprensa","imprensa","secondary small")+'</div></article>':
  '<article class="panel news-card">'+badge("PAUTA • NÃO REGISTRADA","proposal")+'<h3>'+text(q.title)+'</h3><p>'+text(q.text)+'</p><div class="actions">'+link("Ver coletiva","coletiva")+'</div></article>')))+
  recentMatches()+'</div>'+
- '<div class="stack hub-side">'+calendarSummary()+storySummary()+targetCard()+boardObjectives()+squadPending()+narrativeIndicators()+continuousPanel()+cyclePanel()+officialIndicators()+'</div></div>';
+ '<div class="stack hub-side">'+calendarSummary()+storySummary()+targetCard()+boardObjectives()+squadPending()+narrativeIndicators()+'<details class="panel hub-details"><summary>Dados oficiais e diagnósticos</summary><div class="stack">'+continuousPanel()+cyclePanel()+officialIndicators()+'</div></details>'+'</div></div>';
 }
 function matchesTabs(active){
  return '<nav class="tabs" aria-label="Partidas">'+[[partial()?"partidas/r16":"partidas",partial()?"Revisão R16":"Pré-jogo R16"],["partidas/r15","Revisão R15"],["historico","Histórico"]].map(([r,l])=>'<a class="tab" href="#'+r+'" '+(active===r?'aria-current="page"':"")+'>'+l+'</a>').join("")+'</nav>';
@@ -966,7 +965,7 @@ function sessionHistory(){
  const records=globalThis.MLUMatchday?.chronology(events)||events.sort((a,b)=>String(b.date).localeCompare(String(a.date)));
  const groups=globalThis.MLUMatchday?.groups(records)||[{date:"",rows:records}];
  return '<section class="panel session-history"><div class="panel-title"><div><h2>Linha do tempo narrativa</h2><p class="card-subtitle">Registros de mercado informados pelo jogador e situações fictícias, independentes do histórico oficial.</p></div>'+badge(storyPersist?"FICÇÃO / MEMÓRIA LOCAL":"FICÇÃO / SESSÃO","proposal")+'</div>'+
- (records.length?'<div class="session-records md-timeline">'+groups.map(g=>'<h3 class="md-day">'+text(g.date?date(g.date):"Registros")+'</h3>'+g.rows.map(x=>'<article class="session-record md-event" data-kind="'+(globalThis.MLUMatchday?.kind(x)||"news")+'" data-event-id="'+text(x.id)+'"><div><small>'+date(x.date)+' • '+(x.private?"Conversa interna · ficção":x.squadSource?"Elenco · registro do jogador":x.marketSource?"Mercado · registro do jogador":x.class==="storylet"?"Bastidores · ficção":x.class==="reaction"?"Repercussão · ficção":x.class==="session_plan"?"Plano previsto":["qwen_editorial","editorial_reaction"].includes(x.class)?cycleMode(x):"Coletiva")+'</small><h3>'+text(x.title)+'</h3><p class="quote-text">'+text(x.text)+'</p>'+(x.note?'<p class="quote-text muted">'+text(x.note)+'</p>':"")+'</div>'+link("Rever",x.handoff?"preparacao":x.squadPlayer?"elenco":x.marketSource||x.marketDeal?"mercado":["storylet","reaction"].includes(x.class)?"bastidores":["continuous_response","continuous_question"].includes(x.class)?"coletiva/lote/"+x.batch:["r16_response","r16_question"].includes(x.class)?"coletiva/r16":x.class==="session_plan"?"partidas":["qwen_editorial","editorial_reaction"].includes(x.class)?"imprensa":"coletiva","secondary small")+'</article>').join("")).join("")+'</div>':'<p class="muted">Nenhuma declaração ou plano registrado nesta sessão.</p>')+'</section>';
+ (records.length?'<div class="session-records md-timeline">'+groups.map(g=>'<h3 class="md-day">'+text(g.date?date(g.date):"Registros")+'</h3>'+g.rows.map(x=>'<article class="session-record md-event" data-kind="'+(globalThis.MLUMatchday?.kind(x)||"news")+'" data-event-id="'+text(x.id)+'"><div><small>'+date(x.date)+' • '+text(globalThis.MLUMatchday.desk(x).section+" · "+globalThis.MLUMatchday.desk(x).source)+'</small><h3>'+text(x.title)+'</h3><p class="'+(/response/.test(x.class||"")?"quote-text":"md-event-text")+'">'+text(x.text)+'</p>'+(x.note?'<p class="small muted">'+text(x.note)+'</p>':"")+'</div>'+link("Rever",x.handoff?"preparacao":x.squadPlayer?"elenco":x.marketSource||x.marketDeal?"mercado":["storylet","reaction"].includes(x.class)?"bastidores":["continuous_response","continuous_question"].includes(x.class)?"coletiva/lote/"+x.batch:["r16_response","r16_question"].includes(x.class)?"coletiva/r16":x.class==="session_plan"?"partidas":["qwen_editorial","editorial_reaction"].includes(x.class)?"imprensa":"coletiva","secondary small")+'</article>').join("")).join("")+'</div>':'<p class="muted">Nenhuma declaração ou plano registrado nesta sessão.</p>')+'</section>';
 }
 function consequencePanel(){
  const r=storyReactions()[0];if(!r)return "";

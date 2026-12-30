@@ -43,9 +43,9 @@ async function boot(initial="central"){
  await b.go("coletiva/lote/001");A.match(b.html(),/meta defensiva foi atingida/);b.input("next-answer","TESTE: vamos manter a organização.");b.click("publish-next",{batch:"001"});await b.wait(()=>b.run("!filePending&&!memoryDirty&&nextResponses.length===1"));
  A.match(b.html(),/Declaração publicada/);A.match(b.html(),/beta-next/);
  const fresh=await boot("central");A.match(fresh.html(),/GUARDADA NO SANDBOX/);A.equal(fresh.run("nextResponses.length"),1);A.equal(fresh.run("storyJournal.decisions.length"),1);
- A.match(fresh.html(),/Continuidade da carreira/);A.ok(!fresh.html().includes("Responder coletiva</a>"));
- await fresh.go("historico");const ids=fresh.run("sessionTimeline().map(x=>x.id)");A.equal(ids.length,new Set(ids).size);A.match(fresh.html(),/Acompanhamento concluído/);
- await fresh.go("imprensa");A.equal(fresh.run("editorialItems().filter(x=>x.class==='continuous_response').length"),1);
+ A.match(fresh.html(),/Continuidade da carreira/);A.match(fresh.html(),/Próxima ação do treinador/);A.match(fresh.html(),/Dados oficiais e diagnósticos/);A.ok(!fresh.html().includes("Responder coletiva</a>"));
+ await fresh.go("historico");const ids=fresh.run("sessionTimeline().map(x=>x.id)");A.equal(ids.length,new Set(ids).size);A.match(fresh.html(),/Acompanhamento concluído/);A.match(fresh.html(),/Entrevista · Ficção · sandbox/);
+ await fresh.go("imprensa");A.match(fresh.html(),/Sala de Imprensa/);A.match(fresh.html(),/Voz da Arquibancada/);A.match(fresh.html(),/Jornal da Jornada/);A.equal(fresh.run("editorialItems().filter(x=>x.class==='continuous_response').length"),1);
  await fresh.go("preparacao");A.match(fresh.html(),/Importar resultado quando jogar/);
  A.equal(fresh.run("data.integrity.revision"),4);A.equal(fresh.run("data.integrity.applied_matches"),2);
  // Read-only filters stay usable even if a separate tab has a memory conflict.

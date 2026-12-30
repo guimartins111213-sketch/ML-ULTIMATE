@@ -75,13 +75,30 @@
       memory = "A leitura editorial compara com " + reference(previous) + ".";
       title = club + (current === "V" ? " vence " + where : current === "D" ? " perde " + where + " após outro resultado" : " soma um empate " + where) + " diante de " + rival;
       reaction = current === "V" ? "Alívio após a mudança de resultado" : current === "D" ? "Uma reação cautelosa após a mudança de resultado" : "A arquibancada debate o novo ponto";
-      fan = "Na cena fictícia, a diferença entre os dois placares alimenta a conversa sobre regularidade.";
+      fan = current === "V"
+        ? "No debate simulado, o resultado positivo depois da R" + previous.round + " abre espaço para esperança, ainda sem garantir uma recuperação."
+        : current === "D" ? "O debate simulado muda de tom: a comparação com a R" + previous.round + " levanta dúvidas sobre a regularidade."
+        : "A conversa simulada oscila entre o valor do ponto e a expectativa de voltar a vencer.";
       question = "Depois de " + (outcome(previous) === "V" ? "vencer" : outcome(previous) === "D" ? "perder" : "empatar") + " na R" + previous.round + ", o resultado diante de " + rival + " foi diferente. Como buscar regularidade?";
     } else {
       title = club + (current === "V" ? " supera " : current === "E" ? " empata com " : " cai diante de ") + rival + " " + where;
       reaction = current === "V" ? "Vitória alimenta expectativas" : current === "E" ? "O ponto da rodada divide opiniões" : "O placar traz novas cobranças";
       fan = current === "V" ? "Na cena fictícia, a torcida valoriza o resultado e espera continuidade." : current === "E" ? "Na cena fictícia, a torcida debate o valor do ponto e a busca pela vitória." : "Na cena fictícia, a torcida cobra uma resposta no próximo compromisso.";
       question = current === "V" ? "O que pretende preservar após vencer " + rival + " " + where + "?" : current === "E" ? "Que prioridade leva do empate com " + rival + " para o próximo compromisso?" : "Após a derrota diante de " + rival + ", o que precisa ser revisto?";
+      // Only use confirmed score; do not infer tactical causes or player actions.
+      if (current === "V" && match.ga === 0) {
+        reaction = "Resultado sem sofrer gols anima o debate";
+        fan = "A conversa fictícia valoriza o placar sem gols sofridos, sem concluir que a defesa já está resolvida.";
+        question = "A vitória sobre " + rival + " veio sem gols sofridos. Que aspecto pretende preservar?";
+      } else if (current === "E" && match.gf === 0) {
+        reaction = "Empate sem gols divide o debate";
+        fan = "Na arquibancada simulada, há espaço tanto para valorizar o ponto quanto para pedir mais produção ofensiva.";
+        question = "Diante do 0–0 com " + rival + ", como equilibrar a busca pelo gol e a proteção defensiva?";
+      } else if (current === "D" && match.ga-match.gf >= 2) {
+        reaction = "Diferença no placar pede resposta";
+        fan = "A reação simulada cobra uma resposta coletiva ao placar, sem presumir falhas individuais ou táticas.";
+        question = "O placar diante de " + rival + " terminou com " + (match.ga-match.gf) + " gols de diferença. Qual será sua primeira prioridade?";
+      }
     }
     if (last.length === 3 && new Set(trend).size !== 1) {
       last.forEach(reference);
@@ -92,7 +109,7 @@
       memory += " Há uma coletiva fictícia registrada na R" + previous.round + ", disponível no histórico narrativo.";
       refs.add(previous.source);
     }
-    return {title, reaction, question, context: memory.trim(), text: result(match) + " (prévia não aplicada). " + memory.trim(), fan: fan + " " + memory.trim(), source_refs:[...refs].filter(Boolean)};
+    return {title, reaction, question, context: memory.trim(), text: result(match) + " (prévia não aplicada). " + memory.trim(), fan: fan, source_refs:[...refs].filter(Boolean)};
   }
   // Shared, read-only presentation. No diary or career mutation.
   function groups(events) {
@@ -111,9 +128,27 @@
     if (["fact","ocr_fact","continuous_fact"].includes(row.class)) return "match";
     if (row.class === "editorial_reaction" || row.class === "reaction") return "fans";
     if (/response|question|press|editorial_proposal/.test(row.class || row.id || "")) return "press";
-    if ((row.story?.audience || "").includes("Torcida")) return "fans";
-    if (row.class === "squad" || row.class === "storylet" || row.eventId) return "backstage";
+    if ((row.audience || row.story?.audience || "").includes("Torcida")) return "fans";
+    if (row.phase === "expired" || row.phase === "decision" || row.class === "squad" || row.class === "storylet" || row.eventId) return "backstage";
     return "news";
+  }
+  // Fictional publication identities; factual evidence is never attributed to a simulated outlet.
+  function desk(row) {
+    const k = kind(row), c = row.class || "";
+    if (row.private) return {name:"Conversa reservada",section:"Bastidores",source:"Ficção · privada"};
+    if (row.squadSource || row.marketSource) return {name:row.squadSource?"Elenco":"Mercado",section:"Registro do PES",source:"Informado pelo jogador"};
+    if (k === "match") return {name:"Jogo em números",section:"Resultado",source:c==="fact"?"Evidência do PES":"Prévia OCR · não aplicada"};
+    if (c === "session_plan") return {name:"Caderno do treinador",section:"Preparação",source:"Intenção narrativa"};
+    if (c === "analysis") return {name:"Caderno de Jogo",section:"Análise",source:"Interpretação editorial"};
+    const desks = {
+      news:["Jornal da Jornada","Análise"], press:["Sala de Imprensa",/response/.test(c)?"Entrevista":"Pergunta"],
+      fans:["Voz da Arquibancada","Torcida"], board:["Conselho do Clube","Diretoria"],
+      goal:["Caderno do Treinador","Compromisso"], backstage:["Por Dentro do Clube","Bastidores"],
+      market:["Radar do Mercado","Transferências"]
+    };
+    const [name,section] = desks[k] || desks.news;
+    const phase = {decision:"Decisão registrada",progress:"Em acompanhamento",followup:"Critério atingido",reopened:"Pauta retomada",expired:"Perdeu prioridade",board_opened:"Acompanhamento iniciado",board_resolved:"Acompanhamento encerrado",board_expired:"Perdeu prioridade"}[row.phase];
+    return {name,section:phase||section,source:"Ficção · sandbox"};
   }
   // At most one headline per subject per category; rank current context and open commitments.
   function highlights(items, limit = 5) {
@@ -151,8 +186,9 @@
   function evidenceRole(row, files) {
     if (!["match","news"].includes(kind(row))) return null;
     const available=new Set((files || []).map(x => x.role));
-    const content=String(row.title || "")+" "+String(row.text || "");
-    const order=/classifica|posição|liderança/i.test(content)
+    // Disclaimers about standings are not a reason to show a standings screen.
+    const content=String(row.title || "")+" "+String(row.text || "").replace(/nem é a classificação|não é a classificação(?: oficial)?/gi,"");
+    const order=/\bclassifica|\bposição|\bliderança/i.test(content)
       ? ["06_classificacao","04_estatisticas","05_notas","01_central"]
       : /MVP|notas|destaque/i.test(content)
         ? ["05_notas","04_estatisticas","06_classificacao","01_central"]
@@ -178,7 +214,7 @@
       return '<div class="md-indicator"><div><strong>'+escape(v.label)+'</strong><span class="md-trend '+(diff>0?"positive":diff<0?"negative":"neutral")+'">'+trend+'</span></div><div class="md-indicator-value"><b>'+signed(projected)+'</b><small>Δ '+signed(d)+' vs. base</small></div><meter min="-5" max="5" value="'+projected+'" aria-label="'+escape(v.label)+' simulado"></meter></div>';
     }).join("")+'</div>';
   }
-  const api = Object.freeze({escape, chronology, cover, editorial, groups, kind, highlights, evidenceRole, commitment, indicators});
+  const api = Object.freeze({escape, chronology, cover, editorial, groups, kind, desk, highlights, evidenceRole, commitment, indicators});
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.MLUMatchday = api;
 })(globalThis);

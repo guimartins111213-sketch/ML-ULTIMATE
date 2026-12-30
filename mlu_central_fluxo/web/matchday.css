@@ -71,3 +71,23 @@
 .beta-next{margin-top:1rem}
 @media(min-width:681px){.rail{overflow-y:auto;overscroll-behavior:contain}}
 @media(max-width:680px){.beta-memory,.beta-import-next{align-items:flex-start}.beta-import-next .actions{width:100%}}
+
+/* Beta editorial polish: fictional desks, distinct reading rhythms, clean next action. */
+.editorial-desk{display:grid;gap:.15rem;min-width:0}
+.editorial-desk strong{font-size:.94rem;font-weight:800;letter-spacing:.015em;color:var(--event-accent,#8ccfb6)}
+.editorial-desk small{font-size:.73rem;color:var(--muted);font-weight:600}
+.editorial-card[data-kind=news] .editorial-desk strong{font-family:Georgia,serif;font-size:1.13rem}
+.editorial-card[data-kind=fans] .editorial-desk strong{letter-spacing:.045em;text-transform:uppercase}
+.editorial-card[data-kind=board] .editorial-desk strong{font-variant:small-caps;letter-spacing:.045em}
+.editorial-card[data-kind=backstage] .editorial-desk strong{font-style:italic}
+.editorial-card .hub-news-body>h2{line-height:1.22;margin:.55rem 0}
+.editorial-card .hub-news-body>p{line-height:1.6}
+.editorial-card .hub-news-body>.source{margin-top:.75rem}
+.editorial-card .hub-news-body>.btn{margin-top:.45rem}
+.journey{border-top:3px solid var(--green)}
+.next-action-label{color:var(--green);font-size:.8rem;font-weight:800;margin:.45rem 0 .15rem}
+.journey .next-action{min-height:44px;align-content:center;text-align:center;font-weight:750}
+.hub-details>summary{cursor:pointer;font-weight:700;color:var(--muted);padding:.25rem 0}
+.hub-details[open]>summary{margin-bottom:.8rem}
+.md-event[data-kind=goal] h3,.md-event[data-kind=board] h3{color:var(--event-accent)}
+@media(max-width:680px){.journey .next-action{width:100%}.editorial-desk strong{font-size:1rem}.md-event .btn{min-height:44px;align-content:center}}
