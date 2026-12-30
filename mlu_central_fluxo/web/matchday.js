@@ -112,7 +112,7 @@
     if (row.class === "editorial_reaction" || row.class === "reaction") return "fans";
     if (/response|question|press|editorial_proposal/.test(row.class || row.id || "")) return "press";
     if ((row.story?.audience || "").includes("Torcida")) return "fans";
-    if (row.class === "storylet" || row.eventId) return "backstage";
+    if (row.class === "squad" || row.class === "storylet" || row.eventId) return "backstage";
     return "news";
   }
   // At most one headline per subject per category; rank current context and open commitments.
@@ -134,6 +134,7 @@
       // A factual match card and its accompanying analysis share the same subject.
       if (["match","news"].includes(k)) return "match:"+(r.match_id || r.batch || r.date);
       if (r.eventId || r.story?.id) return "event:"+(r.eventId || r.story.id);
+      if (r.squadPlayer) return k+":"+r.squadPlayer;
       if (r.marketDeal) return k+":"+r.marketDeal;
       return k+":"+(r.matchId || r.match_id || r.batch || r.date);
     };

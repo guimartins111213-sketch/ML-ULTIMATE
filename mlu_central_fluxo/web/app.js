@@ -10,6 +10,7 @@ const abbr={"Internacional":"INT","São Bernardo":"SBE","Maringá":"MAR","Ferrov
 const titles={
  central:["Central da carreira","Brasileirão Série B  •  Jornada de Fábio Matias","central"],
  partidas:["Pré-jogo da Rodada 16","Aguardando as capturas reais; sem compromisso oficial.","partidas"],
+ elenco:["Elenco","Disponibilidade observada e dinâmica narrativa em sandbox.","elenco"],
  mercado:["Mercado e elenco","Movimentações informadas pelo jogador · sandbox separado.","mercado"],
  imprensa:["Imprensa","Fatos verificados e pautas editoriais da carreira.","imprensa"],
  coletiva:["Pós-jogo e coletiva","Rodada 15 • prévia em sandbox • ainda não aplicada.","imprensa"],
@@ -272,10 +273,10 @@ function editorialMedia(item){
 }
 function editorialCard(item){
  const kind=globalThis.MLUMatchday.kind(item), c=item.class||"", response=/response/.test(c);
- const type={match:"Partida",news:"Análise",press:"Coletiva",fans:"Torcida",board:"Diretoria",goal:"Compromisso",backstage:"Bastidores",market:"Mercado"}[kind];
+ const type=item.squadSource?"Elenco":{match:"Partida",news:"Análise",press:"Coletiva",fans:"Torcida",board:"Diretoria",goal:"Compromisso",backstage:"Bastidores",market:"Mercado"}[kind];
  const legacy=["fact","analysis","session_response","editorial_proposal"].includes(c);
- const source=item.marketSource?"REGISTRO DO JOGADOR · PES":c==="fact"?"FATO · PRINT":kind==="match"?"PRÉVIA OCR · NÃO APLICADA":c==="analysis"?"INTERPRETAÇÃO":c==="qwen_editorial"||c==="editorial_reaction"?cycleMode(item):kind==="press"&&!response?"PAUTA EDITORIAL":"FICÇÃO · SANDBOX";
- const route=["backstage","board","goal"].includes(kind)||c==="storylet"||c==="reaction"?"bastidores":kind==="press"?(item.batch?"coletiva/lote/"+item.batch:legacy?"coletiva":"coletiva/r16"):kind==="market"||item.marketDeal?"mercado":item.batch?"partidas/lote/"+item.batch:legacy?"partidas/r15":"partidas/r16";
+ const source=item.squadSource||item.marketSource?"REGISTRO DO JOGADOR · PES":c==="fact"?"FATO · PRINT":kind==="match"?"PRÉVIA OCR · NÃO APLICADA":c==="analysis"?"INTERPRETAÇÃO":c==="qwen_editorial"||c==="editorial_reaction"?cycleMode(item):kind==="press"&&!response?"PAUTA EDITORIAL":"FICÇÃO · SANDBOX";
+ const route=item.squadPlayer?"elenco":["backstage","board","goal"].includes(kind)||c==="storylet"||c==="reaction"?"bastidores":kind==="press"?(item.batch?"coletiva/lote/"+item.batch:legacy?"coletiva":"coletiva/r16"):kind==="market"||item.marketDeal?"mercado":item.batch?"partidas/lote/"+item.batch:legacy?"partidas/r15":"partidas/r16";
  const media=editorialMedia(item);
  const status=item.story?.status?narrativeStatus(item.story):"";
  return '<article class="panel news-card md-type editorial-card '+(media?"hub-feature":"")+'" data-kind="'+kind+'" data-event-id="'+text(item.id)+'">'+
@@ -285,7 +286,7 @@ function editorialCard(item){
  (status?'<div class="editorial-status">'+text(status)+'</div>':"")+
  (item.target?'<p class="small muted">Critério: '+text(item.target)+'</p>':"")+
  (item.selection?'<details class="small"><summary>Enfoque editorial selecionado pelo Qwen</summary><p>'+text(item.selection)+' — '+text(item.selectionText)+'</p></details>':"")+
- '<div class="source">'+date(item.date)+(item.marketSource?' · '+text(item.marketSource):'')+'</div>'+link(kind==="press"?"Ver coletiva":route==="bastidores"?"Acompanhar pauta":kind==="market"||item.marketDeal?"Ver mercado":"Ver partida",route,"secondary small")+'</div></article>';
+ '<div class="source">'+date(item.date)+((item.squadSource||item.marketSource)?' · '+text(item.squadSource||item.marketSource):'')+'</div>'+link(item.squadPlayer?"Ver elenco":kind==="press"?"Ver coletiva":route==="bastidores"?"Acompanhar pauta":kind==="market"||item.marketDeal?"Ver mercado":"Ver partida",route,"secondary small")+'</div></article>';
 }
 function cycleNewsCard(item){
  const route=item.batch?"partidas/lote/"+item.batch:"partidas/r16";
@@ -530,19 +531,52 @@ async function saveMarket(){
  try{
    const r=await fetch("/api/market",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","X-MLU-Market":"1"},body:JSON.stringify({expected:data.market.revision,deal:marketSelected,row})});
    const b=await r.json();if(!r.ok)throw Error(b.error||"Registro recusado.");
-   if(data)data.market=b;marketMessage="Movimentação registrada e conferida no sandbox.";marketSelected=null;
+   if(data)data.market=b;marketMessage="Movimentação registrada e conferida no sandbox.";marketSelected=null;await loadView(false);
  }catch(e){marketMessage=e.message;if($("#market-save"))$("#market-save").nextElementSibling.textContent=marketMessage;return}
  finally{marketBusy=false;if($("#market-save"))$("#market-save").disabled=false}
+ render();
+}
+let squadMessage="",squadBusy=false,squadPlayer="";
+const squadData=()=>data?.squad||{players:[],matches:[],feed:[],pending:[],revision:null};
+const squadActions={profile:"Perfil no elenco",injury:"Lesão registrada",recovered:"Recuperação confirmada",suspension:"Suspensão registrada",cleared:"Fim da suspensão",available:"Disponível no PES",participation:"Participação em partida"};
+function squadPending(){
+ const p=squadData().pending;if(!p.length)return "";
+ return '<section class="panel"><h2>Elenco em acompanhamento</h2>'+p.map(x=>'<div class="issue-item"><strong>'+text(x.player+" · "+x.title)+'</strong><p>'+text(x.text)+'</p><small>Desde '+date(x.since)+' · narrativa simulada</small></div>').join("")+link("Ver elenco","elenco","secondary small")+'</section>';
+}
+function squadView(){
+ const s=squadData(),p=s.players.find(x=>x.player===squadPlayer)||{},w=data.integrity.mode==="lab_verified"&&!!data.squad&&!s.error;
+ const input=(id,label,v,type="text")=>'<label>'+label+'<input id="squad-'+id+'" type="'+type+'" value="'+text(v??"")+'"></label>';
+ const select=(id,label,options,value)=>'<label>'+label+'<select id="squad-'+id+'">'+options.map(([k,v])=>'<option value="'+text(k)+'" '+(k===value?"selected":"")+'>'+text(v)+'</option>').join("")+'</select></label>';
+ return '<div class="two-col"><div class="stack"><section class="panel"><h2>Registrar evidência do elenco</h2><p>Use o nome exato e a referência da captura. Em caso de homônimos, use nomes distintos. A data é do PES, não do Windows.</p>'+
+ (s.error?'<p class="callout">'+text(s.error)+'</p>':"")+
+ '<div class="market-fields stack">'+select("select","Jogador conhecido",[["","Novo jogador"],...s.players.map(x=>[x.player,x.player])],squadPlayer)+'<button class="btn secondary small" id="squad-edit" type="button">Carregar seleção</button>'+
+ input("player","Jogador",p.player)+select("action","Tipo de registro",Object.entries(squadActions),"profile")+input("date","Data no PES (perfil ou condição)",undefined,"date")+input("source","Referência do print ou registro",undefined)+input("position","Posição (somente perfil)",p.position)+select("importance","Importância (somente perfil)",[["unknown","Não informada"],["regular","Regular"],["key","Peça importante"]],p.importance||"unknown")+
+ select("match","Partida (somente participação)",[["","Selecione"],...s.matches.map(m=>[m.id,"R"+m.round+" · "+m.date+" · "+m.home+" × "+m.away])],"")+select("participation","Participação registrada",[["starter","Titular"],["substitute","Entrou como reserva"],["not_played","Não entrou"]],"starter")+input("rating","Nota de desempenho (opcional, 0–10)",undefined,"number")+'</div>'+
+ '<p class="small muted">Lesão e suspensão permanecem em acompanhamento até confirmação explícita do fim. Sem dado de participação, não se presume ausência. O perfil não comprova condição de jogo.</p><button class="btn" type="button" id="squad-save" '+(!w||squadBusy?"disabled":"")+'>Registrar evidência</button><p role="status">'+text(squadMessage||(!w?"Gravação disponível no laboratório verificado.":""))+'</p></section>'+squadPending()+'</div><div class="stack"><section class="panel"><h2>Jogadores acompanhados</h2><p class="small muted">Apenas registros fornecidos; não é uma escalação completa.</p>'+
+ (s.players.length?s.players.map(x=>'<div class="issue-item"><strong>'+text(x.player)+(x.position?" · "+text(x.position):"")+'</strong><p>'+text(x.availability)+'</p><small>'+x.starts+' titular(es) · '+x.subs+' entrou · '+x.unused+' não entrou · nota média '+(x.average===null?"sem registro":num(x.average,2))+' · recorte observado</small></div>').join(""):'<p>Nenhum jogador registrado.</p>')+'</section>'+s.feed.map(editorialCard).join("")+'</div></div>';
+}
+async function saveSquad(){
+ if(squadBusy||!data.squad||data.squad.error)return;
+ const get=k=>$("#squad-"+k).value.trim(),action=get("action"),part=action==="participation",profile=action==="profile",m=squadData().matches.find(x=>x.id===get("match"));
+ const row={player:get("player"),action,date:part?m?.date||"":get("date"),source:get("source"),position:profile?get("position"):"",importance:profile?get("importance"):"unknown",match:part?m?.id||null:null,participation:part?get("participation"):null,rating:part&&get("rating")!==""?Number(get("rating")):null};
+ if(!row.player||!row.date||!row.source){squadMessage="Preencha jogador, data/partida e referência.";$("#squad-save").nextElementSibling.textContent=squadMessage;return}
+ squadBusy=true;$("#squad-save").disabled=true;
+ try{
+   const r=await fetch("/api/squad",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","X-MLU-Squad":"1"},body:JSON.stringify({expected:data.squad.revision,row})});
+   const b=await r.json();if(!r.ok)throw Error(b.error||"Registro recusado.");
+   if(data)data.squad=b;squadMessage="Registro conferido no sandbox.";squadPlayer=row.player;
+ }catch(e){squadMessage=e.message;if($("#squad-save"))$("#squad-save").nextElementSibling.textContent=squadMessage;return}
+ finally{squadBusy=false;if($("#squad-save"))$("#squad-save").disabled=false}
  render();
 }
 function editorialItems(){
  // The factual array is never mutated. Re-publishing replaces the same stable ID.
  const all=[...data.editorial.items,data.flow.analysis];
  if(session.response)all.push(responseItem());
- return [...marketData().feed,...cycleItems(),...(data.editorial.qwen_items||[]),...laterEditorial(),...[r16Fact(),r16ResponseItem()||r16Question()].filter(Boolean),...storyReactions(),...storyFeedItems(),...all];
+ return [...squadData().feed,...marketData().feed,...cycleItems(),...(data.editorial.qwen_items||[]),...laterEditorial(),...[r16Fact(),r16ResponseItem()||r16Question()].filter(Boolean),...storyReactions(),...storyFeedItems(),...all];
 }
 function sessionTimeline(){
- return [...marketData().feed,...(storyModel?.log||[]).slice().reverse(),...storyReactions(),...cycleItems(),...(data.editorial.qwen_items||[]),...laterMatches().map(m=>laterResponse(m)||laterQuestion(m)),r16ResponseItem()||r16Question(),responseItem(),planItem()].filter(Boolean);
+ return [...squadData().feed,...marketData().feed,...(storyModel?.log||[]).slice().reverse(),...storyReactions(),...cycleItems(),...(data.editorial.qwen_items||[]),...laterMatches().map(m=>laterResponse(m)||laterQuestion(m)),r16ResponseItem()||r16Question(),responseItem(),planItem()].filter(Boolean);
 }
 function spotlight(){
  if(!session.reviewSeen)return ["Revisar o pós-jogo da R15","partidas/r15"];
@@ -735,7 +769,7 @@ function mainView(){
  (session.response?'<article class="panel news-card">'+badge("COLETIVA • FICÇÃO DA SESSÃO","proposal")+'<h3>'+text(responseItem().title)+'</h3><p class="quote-text">“'+text(responseItem().text)+'”</p><div class="actions">'+link("Ver coletiva","coletiva")+link("Ver imprensa","imprensa","secondary small")+'</div></article>':
  '<article class="panel news-card">'+badge("PAUTA • NÃO REGISTRADA","proposal")+'<h3>'+text(q.title)+'</h3><p>'+text(q.text)+'</p><div class="actions">'+link("Ver coletiva","coletiva")+'</div></article>')))+
  recentMatches()+'</div>'+
- '<div class="stack hub-side">'+storySummary()+targetCard()+narrativeIndicators()+continuousPanel()+cyclePanel()+officialIndicators()+'</div></div>';
+ '<div class="stack hub-side">'+storySummary()+targetCard()+squadPending()+narrativeIndicators()+continuousPanel()+cyclePanel()+officialIndicators()+'</div></div>';
 }
 function matchesTabs(active){
  return '<nav class="tabs" aria-label="Partidas">'+[[partial()?"partidas/r16":"partidas",partial()?"Revisão R16":"Pré-jogo R16"],["partidas/r15","Revisão R15"],["historico","Histórico"]].map(([r,l])=>'<a class="tab" href="#'+r+'" '+(active===r?'aria-current="page"':"")+'>'+l+'</a>').join("")+'</nav>';
@@ -804,8 +838,8 @@ function filterControls(which,items,active){
 }
 function pressView(){
  const rawItems=editorialItems();
- const items=(globalThis.MLUMatchday?.chronology(rawItems)||rawItems).filter(x=>feedFilter==="all"||x.class===feedFilter||(feedFilter==="fact"&&["ocr_fact","continuous_fact"].includes(x.class))||(feedFilter==="editorial_proposal"&&["r16_question","continuous_question","qwen_editorial"].includes(x.class))||(feedFilter==="session_response"&&["r16_response","continuous_response"].includes(x.class))||(feedFilter==="storylet"&&x.class==="reaction")||(feedFilter==="torcida"&&x.class==="editorial_reaction")||(feedFilter==="diretoria"&&globalThis.MLUMatchday?.kind(x)==="board")||(feedFilter==="mercado"&&globalThis.MLUMatchday?.kind(x)==="market"));
- return filterControls("feed",[["all","Todos"],["fact","Fatos"],["analysis","Análise"],["editorial_proposal","Pautas"],["session_response","Coletiva"],["storylet","Bastidores"],["torcida","Torcida"],["diretoria","Diretoria"],...(rawItems.some(x=>globalThis.MLUMatchday?.kind(x)==="market")?[["mercado","Mercado"]]:[])],feedFilter)+
+ const items=(globalThis.MLUMatchday?.chronology(rawItems)||rawItems).filter(x=>feedFilter==="all"||x.class===feedFilter||(feedFilter==="fact"&&["ocr_fact","continuous_fact"].includes(x.class))||(feedFilter==="editorial_proposal"&&["r16_question","continuous_question","qwen_editorial"].includes(x.class))||(feedFilter==="session_response"&&["r16_response","continuous_response"].includes(x.class))||(feedFilter==="storylet"&&x.class==="reaction")||(feedFilter==="torcida"&&x.class==="editorial_reaction")||(feedFilter==="diretoria"&&globalThis.MLUMatchday?.kind(x)==="board")||(feedFilter==="mercado"&&globalThis.MLUMatchday?.kind(x)==="market")||(feedFilter==="elenco"&&!!x.squadPlayer));
+ return filterControls("feed",[["all","Todos"],["fact","Fatos"],["analysis","Análise"],["editorial_proposal","Pautas"],["session_response","Coletiva"],["storylet","Bastidores"],["torcida","Torcida"],["diretoria","Diretoria"],...(rawItems.some(x=>x.squadPlayer)?[["elenco","Elenco"]]:[]),...(rawItems.some(x=>globalThis.MLUMatchday?.kind(x)==="market")?[["mercado","Mercado"]]:[])],feedFilter)+
  '<div class="feed-list">'+(items.length?items.map(item=>globalThis.MLUMatchday?.evidenceRole?editorialCard(item):["qwen_editorial","editorial_reaction"].includes(item.class)?cycleNewsCard(item):item.class.startsWith("continuous_")?laterPressCard(item):item.class==="reaction"?'<article class="panel news-card" data-event-id="'+text(item.id)+'">'+badge("REPERCUSSÃO • FICÇÃO","proposal")+'<h2>'+text(item.title)+'</h2><p>'+text(item.text)+'</p><p class="small muted">Critério narrativo: '+text(item.target)+'</p><div class="source">'+date(item.date)+' • consequência da decisão</div>'+link("Ver bastidores","bastidores","secondary small")+'</article>':item.class==="storylet"?'<article class="panel news-card" data-event-id="'+text(item.id)+'">'+badge("BASTIDORES • FICÇÃO","proposal")+'<h2>'+text(item.title)+'</h2><p>'+text(item.text)+'</p><div class="source">'+date(item.date)+' · '+text(narrativeStatus(item.story))+'</div>'+link("Ver acontecimento","bastidores","secondary small")+'</article>':item.class==="ocr_fact"?'<article class="panel feed-feature" data-event-id="'+text(item.id)+'"><button type="button" class="feed-img" data-r16-screen="04_estatisticas" aria-label="Abrir estatísticas R16"><img src="/r16-evidencias/04_estatisticas" alt="Captura real das estatísticas R16"></button><div class="feed-content">'+badge("PRÉVIA OCR • NÃO APLICADA","analysis-tone")+'<h2>'+text(item.title)+'</h2><p>'+text(item.text)+'</p>'+link("Ver partida","partidas/r16","secondary small")+'</div></article>':["r16_question","r16_response"].includes(item.class)?'<article class="panel news-card" data-event-id="'+text(item.id)+'">'+badge(item.class==="r16_question"?"PAUTA EDITORIAL R16":"COLETIVA R16 • FICÇÃO","proposal")+'<h2>'+text(item.title)+'</h2><p>'+text(item.text)+'</p>'+link("Ver coletiva R16","coletiva/r16","secondary small")+'</article>':item.class==="fact"?
  '<article class="panel feed-feature" data-event-id="'+text(item.id)+'"><button type="button" class="feed-img" data-evidence="4" aria-label="Abrir print das notas"><img src="/evidencias/notas.webp" alt="Captura original das notas da R15"></button><div class="feed-content">'+badge("FATO • PRINT","fact")+'<h2>'+text(item.title)+'</h2><p>'+text(item.text)+'</p><div class="source">'+date(item.date)+' • R15 • imagem de evidência</div><div class="actions">'+link("Ver partida","partidas/r15","secondary small")+'</div></div></article>':
  '<article class="panel news-card" data-event-id="'+text(item.id)+'">'+badge(item.class==="analysis"?"ANÁLISE • INTERPRETAÇÃO":item.class==="session_response"?"COLETIVA • FICÇÃO DA SESSÃO":session.response?"PAUTA RESPONDIDA NA SESSÃO":session.deferred?"PAUTA ADIADA":"PAUTA EDITORIAL • PRÉVIA",item.class==="analysis"?"analysis-tone":"proposal")+'<h2>'+text(item.title)+'</h2><p class="quote-text">'+(item.class==="session_response"?"“"+text(item.text)+"”":text(item.text))+'</p>'+
@@ -817,7 +851,7 @@ function sessionHistory(){
  const records=globalThis.MLUMatchday?.chronology(events)||events.sort((a,b)=>String(b.date).localeCompare(String(a.date)));
  const groups=globalThis.MLUMatchday?.groups(records)||[{date:"",rows:records}];
  return '<section class="panel session-history"><div class="panel-title"><div><h2>Linha do tempo narrativa</h2><p class="card-subtitle">Registros de mercado informados pelo jogador e situações fictícias, independentes do histórico oficial.</p></div>'+badge(storyPersist?"FICÇÃO / MEMÓRIA LOCAL":"FICÇÃO / SESSÃO","proposal")+'</div>'+
- (records.length?'<div class="session-records md-timeline">'+groups.map(g=>'<h3 class="md-day">'+text(g.date?date(g.date):"Registros")+'</h3>'+g.rows.map(x=>'<article class="session-record md-event" data-kind="'+(globalThis.MLUMatchday?.kind(x)||"news")+'" data-event-id="'+text(x.id)+'"><div><small>'+date(x.date)+' • '+(x.marketSource?"Mercado · registro do jogador":x.class==="storylet"?"Bastidores · ficção":x.class==="reaction"?"Repercussão · ficção":x.class==="session_plan"?"Plano previsto":["qwen_editorial","editorial_reaction"].includes(x.class)?cycleMode(x):"Coletiva")+'</small><h3>'+text(x.title)+'</h3><p class="quote-text">'+text(x.text)+'</p>'+(x.note?'<p class="quote-text muted">'+text(x.note)+'</p>':"")+'</div>'+link("Rever",x.marketSource||x.marketDeal?"mercado":["storylet","reaction"].includes(x.class)?"bastidores":["continuous_response","continuous_question"].includes(x.class)?"coletiva/lote/"+x.batch:["r16_response","r16_question"].includes(x.class)?"coletiva/r16":x.class==="session_plan"?"partidas":["qwen_editorial","editorial_reaction"].includes(x.class)?"imprensa":"coletiva","secondary small")+'</article>').join("")).join("")+'</div>':'<p class="muted">Nenhuma declaração ou plano registrado nesta sessão.</p>')+'</section>';
+ (records.length?'<div class="session-records md-timeline">'+groups.map(g=>'<h3 class="md-day">'+text(g.date?date(g.date):"Registros")+'</h3>'+g.rows.map(x=>'<article class="session-record md-event" data-kind="'+(globalThis.MLUMatchday?.kind(x)||"news")+'" data-event-id="'+text(x.id)+'"><div><small>'+date(x.date)+' • '+(x.squadSource?"Elenco · registro do jogador":x.marketSource?"Mercado · registro do jogador":x.class==="storylet"?"Bastidores · ficção":x.class==="reaction"?"Repercussão · ficção":x.class==="session_plan"?"Plano previsto":["qwen_editorial","editorial_reaction"].includes(x.class)?cycleMode(x):"Coletiva")+'</small><h3>'+text(x.title)+'</h3><p class="quote-text">'+text(x.text)+'</p>'+(x.note?'<p class="quote-text muted">'+text(x.note)+'</p>':"")+'</div>'+link("Rever",x.squadPlayer?"elenco":x.marketSource||x.marketDeal?"mercado":["storylet","reaction"].includes(x.class)?"bastidores":["continuous_response","continuous_question"].includes(x.class)?"coletiva/lote/"+x.batch:["r16_response","r16_question"].includes(x.class)?"coletiva/r16":x.class==="session_plan"?"partidas":["qwen_editorial","editorial_reaction"].includes(x.class)?"imprensa":"coletiva","secondary small")+'</article>').join("")).join("")+'</div>':'<p class="muted">Nenhuma declaração ou plano registrado nesta sessão.</p>')+'</section>';
 }
 function consequencePanel(){
  const r=storyReactions()[0];if(!r)return "";
@@ -845,7 +879,7 @@ function backstageView(){
  const model=storyModel, active=model?.active||[], closed=model?.closed||[];
  return '<div class="two-col"><div class="stack">'+(active.length?active.map(storyEventCard).join(""):'<section class="panel empty-state">'+badge("FICÇÃO · SANDBOX","proposal")+'<h2>'+(storySuspended?"Memória narrativa suspensa":"Nenhum acontecimento ativo")+'</h2><p>'+(storySuspended?text(storyNotice):"A regra não força um acontecimento a cada partida. O sistema reavalia quando novas evidências reais chegam.")+'</p></section>')+
  (closed.length?'<section class="panel"><details><summary>Pautas encerradas ('+closed.length+')</summary>'+closed.map(e=>'<div class="issue-item"><strong>'+text(e.title)+'</strong><p>'+text(narrativeStatus(e))+' · '+date(e.lastDate)+'</p></div>').join("")+'</details></section>':'')+
- targetCard()+consequencePanel()+marketPending()+sessionHistory()+'</div><div class="stack">'+nextEvidencePanel()+storyMemoryCard()+'<section class="panel"><h2>Validação da continuidade</h2><p id="replay-audit" role="status">Consultando replay do diário…</p></section>'+'<section class="panel"><h2>Regras de continuidade</h2><p>Uma pauta de decisão ativa por vez; a diretoria pode acompanhar metas sem criar outra decisão. Repetição limitada pelo intervalo de cada pauta. A prioridade diminui com os dias da carreira; novas partidas comprovadas resolvem ou reabrem pendências.</p><p class="footnote">As metas e cenas seguem regras locais; Qwen seleciona somente pautas e reações editoriais fictícias. A data do Windows e cliques não avançam a carreira.</p></section>'+officialIndicators()+narrativeIndicators()+'</div></div>';
+ targetCard()+consequencePanel()+marketPending()+squadPending()+sessionHistory()+'</div><div class="stack">'+nextEvidencePanel()+storyMemoryCard()+'<section class="panel"><h2>Validação da continuidade</h2><p id="replay-audit" role="status">Consultando replay do diário…</p></section>'+'<section class="panel"><h2>Regras de continuidade</h2><p>Uma pauta de decisão ativa por vez; a diretoria pode acompanhar metas sem criar outra decisão. Repetição limitada pelo intervalo de cada pauta. A prioridade diminui com os dias da carreira; novas partidas comprovadas resolvem ou reabrem pendências.</p><p class="footnote">As metas e cenas seguem regras locais; Qwen seleciona somente pautas e reações editoriais fictícias. A data do Windows e cliques não avançam a carreira.</p></section>'+officialIndicators()+narrativeIndicators()+'</div></div>';
 }
 function historyView(){
  const matches=[...data.factual.history,data.factual.pending_match].reverse().filter(m=>historyFilter==="all"||m.status===historyFilter),p=partial();
@@ -862,7 +896,7 @@ function applyGeometry(){
 function normalizedRoute(){
  const raw=location.hash.slice(1);
  if(/^(?:partidas|coletiva)\/lote\/[0-9]{3}$/.test(raw)||raw==="importacoes")return raw;
- return ["central","partidas","partidas/r13","partidas/r14","partidas/r15","partidas/r16","imprensa","coletiva","coletiva/r16","bastidores","historico","mercado"].includes(raw)?raw:"central";
+ return ["central","partidas","partidas/r13","partidas/r14","partidas/r15","partidas/r16","imprensa","coletiva","coletiva/r16","bastidores","historico","mercado","elenco"].includes(raw)?raw:"central";
 }
 function render(){
  if(!data)return;
@@ -884,7 +918,7 @@ function render(){
    view.innerHTML=round===15?r15View():officialMatchView(m);
  }else{
    header(...titles[route]);
-   const renderers={central:mainView,mercado:marketView,partidas:preView,imprensa:pressView,coletiva:collectiveView,bastidores:backstageView,historico:historyView};
+   const renderers={central:mainView,elenco:squadView,mercado:marketView,partidas:preView,imprensa:pressView,coletiva:collectiveView,bastidores:backstageView,historico:historyView};
    view.innerHTML=renderers[route]();
  }
  applyGeometry();
@@ -942,6 +976,8 @@ document.addEventListener("click",e=>{
  if(skip){e.preventDefault();$("#conteudo").focus();return;}
  const btn=e.target.closest("button");
  if(!btn||btn.disabled)return;
+ if(btn.id==="squad-save"){void saveSquad();return}
+ if(btn.id==="squad-edit"){squadPlayer=$("#squad-select").value;render();return}
  if(btn.id==="market-save"){void saveMarket();return}
  if(btn.id==="market-select"){chooseMarket();return}
  if(btn.id==="refresh-ocr"){loadView(false);return}
