@@ -22,6 +22,9 @@ import partial_view
 import narrative_store
 import market_store
 import squad_store
+import calendar_store
+import evidence_intake
+import evidence_projection
 import continuity
 import capture_inbox
 import server_replay
@@ -204,13 +207,13 @@ def project_reference(base=BASE):
         # No new match calculation or mutation: read existing values.
         official.append({"match_id":mid,"date":c["date"],"round":int(c["round"]),"home":c["home"]["name"],
             "away":c["away"]["name"],"home_id":c["home"]["id"],"away_id":c["away"]["id"],
-            "venue":"home" if c["home"]["id"]==s["club_id"] else "away",
+            "venue":"home" if c["home"]["id"]==s["club_id"] else "away","competition":"Brasileirão Série B" if c.get("competition_id")=="brasileirao_b" else c.get("competition_id"),
             "mode":c["mode"],"result":c["result"],"goals":c["goals"],"stats":c["stats"],
             "player_count":None if c["players"] is None else len(c["players"]),
             "status":"applied","official_revision":m["revision"],"sources":c["sources"],
             "expectation":{"points":m["expectation"]["expected_points"],"origin":m["expectation"]["origin"]}})
     r15={"match_id":d["match_id"],"round":d["round"],"date":d["date"],"home":d["home_team"],"away":d["away_team"],
-         "venue":d["venue"],"mode":d["mode"],"status":"review","result":d["result"],"goals":d["goals"],"mvp":d["mvp"],
+         "venue":d["venue"],"competition":d["competition"],"mode":d["mode"],"status":"review","result":d["result"],"goals":d["goals"],"mvp":d["mvp"],
          "formations":d["formations"],"stats":d["stats"],
          "standings":d["standings_after"]["internacional"],"expectation":d["expectation_recovery"],
          "pre_match":src["pre_match"],"captains":src["captains"],"players":src["players"],
@@ -314,6 +317,10 @@ def handler_factory(base, port, file_manifest):
                     r=project_reference(base)
                     try:r["market"]=market_projection(base,r)
                     except (ValueError,OSError,TypeError,KeyError) as exc:r["market"]={"error":str(exc),"rows":[],"latest":[],"feed":[],"pending":[]}
+                    try:r["calendar"]=calendar_store.project(calendar_store.read(base,r),calendar_store.known_matches(r))
+                    except (ValueError,OSError,TypeError,KeyError) as exc:r["calendar"]={"error":str(exc),"rows":[],"fixtures":[],"windows":[],"known":[]}
+                    try:r["observations"]=evidence_projection.project(r)
+                    except (ValueError,TypeError,KeyError,IndexError) as exc:r["observations"]={"observations":[],"review":[{"round":"—","reason":"Projeção indisponível: "+str(exc)}]}
                     try:r["squad"]=squad_projection(base,r)
                     except (ValueError,OSError,TypeError,KeyError) as exc:r["squad"]={"error":str(exc),"players":[],"matches":[],"feed":[],"pending":[]}
                     self.send_payload(200,json.dumps(r,ensure_ascii=False,allow_nan=False).encode(),"application/json; charset=utf-8",head)
@@ -371,6 +378,8 @@ def handler_factory(base, port, file_manifest):
                 return self.import_operation()
             if self.path=="/api/market":return self.market_operation()
             if self.path=="/api/squad":return self.squad_operation()
+            if self.path=="/api/calendar":return self.calendar_operation()
+            if self.path=="/api/aux-ocr":return self.aux_operation()
             if self.path!="/api/narrative-memory":return self.blocked()
             try:
                 host=self.headers.get("Host")
@@ -424,6 +433,37 @@ def handler_factory(base, port, file_manifest):
             except squad_store.Conflict as exc:
                 self.send_payload(409,json.dumps({"error":str(exc),"conflict":True},ensure_ascii=False).encode(),"application/json; charset=utf-8")
             except (ValueError,OSError,TypeError,KeyError,OverflowError) as exc:
+                self.send_payload(400,json.dumps({"error":str(exc)},ensure_ascii=False).encode(),"application/json; charset=utf-8")
+        def calendar_operation(self):
+            try:
+                host=self.headers.get("Host")
+                require(host in (f"127.0.0.1:{port}",f"localhost:{port}") and self.headers.get("Origin")=="http://"+host and self.headers.get("Sec-Fetch-Site")!="cross-site" and self.headers.get("X-MLU-Calendar")=="1","Origem recusada.")
+                require(self.headers.get("Content-Type","").split(";")[0]=="application/json" and not self.headers.get("Transfer-Encoding"),"Formato recusado.")
+                n=int(self.headers.get("Content-Length","0"));require(0<n<=12000,"Tamanho inválido.")
+                self.connection.settimeout(5);raw=self.rfile.read(n);require(len(raw)==n,"Envio incompleto.")
+                obj=unpack(raw);require(type(obj) is dict and set(obj)=={"expected","row"},"Operação inválida.")
+                manifest_files(base);view=project_reference(base)
+                require(view["integrity"]["mode"]=="lab_verified","Registro permitido apenas no laboratório verificado.")
+                calendar_store.append(base,view,obj["expected"],obj["row"])
+                local_protections(base)
+                r=calendar_store.project(calendar_store.read(base,view),calendar_store.known_matches(view))
+                self.send_payload(200,json.dumps(r,ensure_ascii=False).encode(),"application/json; charset=utf-8")
+            except calendar_store.Conflict as exc:
+                self.send_payload(409,json.dumps({"error":str(exc),"conflict":True},ensure_ascii=False).encode(),"application/json; charset=utf-8")
+            except (ValueError,OSError,TypeError,KeyError,OverflowError) as exc:
+                self.send_payload(400,json.dumps({"error":str(exc)},ensure_ascii=False).encode(),"application/json; charset=utf-8")
+        def aux_operation(self):
+            try:
+                host=self.headers.get("Host")
+                require(host in (f"127.0.0.1:{port}",f"localhost:{port}") and self.headers.get("Origin")=="http://"+host and self.headers.get("Sec-Fetch-Site")!="cross-site" and self.headers.get("X-MLU-Aux")=="1","Origem recusada.")
+                require(self.headers.get("Content-Type","").split(";")[0]=="application/octet-stream" and not self.headers.get("Transfer-Encoding"),"Formato recusado.")
+                n=int(self.headers.get("Content-Length","0"));require(12<=n<=capture_inbox.MAX_IMAGE,"Tamanho inválido.")
+                self.connection.settimeout(30);raw=self.rfile.read(n);require(len(raw)==n,"Envio incompleto.")
+                manifest_files(base);project_reference(base)
+                r=evidence_intake.inspect(base,sys.modules[__name__],raw)
+                local_protections(base)
+                self.send_payload(200,json.dumps(r,ensure_ascii=False).encode(),"application/json; charset=utf-8")
+            except (OSError,ValueError,TypeError,KeyError,OverflowError) as exc:
                 self.send_payload(400,json.dumps({"error":str(exc)},ensure_ascii=False).encode(),"application/json; charset=utf-8")
         def import_operation(self):
             try:

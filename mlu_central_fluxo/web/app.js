@@ -11,6 +11,7 @@ const titles={
  central:["Central da carreira","Brasileirão Série B  •  Jornada de Fábio Matias","central"],
  partidas:["Pré-jogo da Rodada 16","Aguardando as capturas reais; sem compromisso oficial.","partidas"],
  elenco:["Elenco","Disponibilidade observada e dinâmica narrativa em sandbox.","elenco"],
+ agenda:["Calendário","Agenda observada, capturas e janelas · sandbox.","agenda"],
  mercado:["Mercado e elenco","Movimentações informadas pelo jogador · sandbox separado.","mercado"],
  imprensa:["Imprensa","Fatos verificados e pautas editoriais da carreira.","imprensa"],
  coletiva:["Pós-jogo e coletiva","Rodada 15 • prévia em sandbox • ainda não aplicada.","imprensa"],
@@ -497,6 +498,52 @@ function planItem(){
  return {id:data.flow.plan_id,class:"session_plan",title:"Plano de jogo para enfrentar "+n.home,
    text:session.plan.label,note:session.plan.note,date:n.date,match_id:n.match_id,source_refs:[n.source_ref],session_only:true};
 }
+let agendaEdit=null,agendaMessage="",agendaBusy=false,auxOCR=null,auxFor="",auxChoice="",auxMessage="",auxBusy=false;
+const calendarData=()=>data?.calendar||{rows:[],fixtures:[],windows:[],known:[],next:null};
+const auxReference=()=>auxOCR?"sha256:"+auxOCR.sha256:"";
+const inferredDate=()=>auxOCR?.candidates?.date||"";
+const venueLabels={home:"Casa",away:"Fora",unknown:"Não informado"};
+function calendarSummary(){
+ const c=calendarData(),n=c.next;
+ return '<section class="panel"><h2>Agenda da carreira</h2>'+(n?'<strong>'+text(n.opponent)+'</strong><p>'+date(n.date)+' · '+text(venueLabels[n.venue])+' · '+text(n.competition||"Competição a confirmar")+'</p><small>'+text(n.display_status)+'</small>':'<p>Nenhum próximo jogo confirmado na agenda.</p>')+
+ (c.fixtures.some(x=>x.status==="postponed")?'<p class="small">Há compromisso adiado para conferir.</p>':'')+link("Calendário e capturas","agenda","secondary small")+'</section>';
+}
+function calendarHistory(){
+ const rows=calendarData().rows;
+ return rows.length?'<section class="panel"><h2>Alterações observadas na agenda</h2>'+rows.slice().reverse().map(r=>'<div class="issue-item"><strong>'+text(r.kind==="window"?r.code:r.opponent+" · "+r.competition)+'</strong><p>'+text(r.status==="postponed"?"Adiado · sem nova data":r.date+(r.end?" até "+r.end:""))+'</p><small>Observado em '+date(r.observed)+' · '+text(r.source)+'</small></div>').join("")+'</section>':'';
+}
+function auxPanel(){
+ return '<section class="panel"><h2>Ler captura complementar</h2><p>OCR local de calendário, mercado ou elenco. Escolha o destino; o layout ainda exige revisão. Nenhum fato é gravado pela leitura.</p><input id="aux-capture" type="file" accept="image/png,image/jpeg,image/webp"><button class="btn secondary" id="aux-read" '+(auxBusy||data.integrity.mode!=="lab_verified"?"disabled":"")+'>Ler captura</button><p id="aux-status" role="status">'+text(auxMessage)+'</p>'+
+ (auxOCR?'<p>Data candidata: '+text(inferredDate()||"Ambígua ou ausente")+' · '+(auxOCR.cached?"Leitura reutilizada":"Leitura nova")+'</p><label>Selecionar texto lido<select id="aux-line"><option value="">Escolher somente se pertinente</option>'+auxOCR.lines.map((l,i)=>'<option value="'+i+'">'+text(l.text)+' · '+Math.round(l.confidence*100)+'%</option>').join("")+'</select></label><div class="actions"><button class="btn secondary small" id="aux-agenda">Usar no calendário</button><button class="btn secondary small" id="aux-market">Usar no mercado</button><button class="btn secondary small" id="aux-squad">Usar no elenco</button></div><details><summary>Leituras brutas ('+auxOCR.lines.length+')</summary><p>'+auxOCR.lines.map(l=>text(l.text)+" ("+Math.round(l.confidence*100)+"%)").join(" · ")+'</p><small>'+text(auxReference())+'</small></details>':'')+'</section>';
+}
+async function readAux(){
+ const file=$("#aux-capture")?.files?.[0];if(!file||auxBusy)return;
+ auxBusy=true;$("#aux-read").disabled=true;$("#aux-status").textContent="Lendo com RapidOCR local…";
+ try{const r=await fetch("/api/aux-ocr",{method:"POST",headers:{"Content-Type":"application/octet-stream","X-MLU-Aux":"1"},body:file});const b=await r.json();if(!r.ok)throw Error(b.error);auxOCR=b;auxFor="";auxChoice="";auxMessage="Confira os candidatos antes de vincular."}catch(e){auxOCR=null;auxFor="";auxMessage=e.message}finally{auxBusy=false;render()}
+}
+function chooseAux(dest){
+ const i=$("#aux-line").value;auxChoice=i===""?"":auxOCR.lines[Number(i)]?.text||"";auxFor=dest;agendaEdit=null;squadPlayer="";marketSelected=null;
+ if(route===dest)render();else location.hash=dest;
+}
+function agendaView(){
+ const c=calendarData(),r=c.rows.find(x=>x.id===agendaEdit)||{},w=data.integrity.mode==="lab_verified"&&!!data.calendar&&!c.error;
+ const input=(id,label,v,type="text")=>'<label>'+label+'<input id="agenda-'+id+'" type="'+type+'" value="'+text(v??"")+'"></label>';
+ const sel=(id,label,opts,v)=>'<label>'+label+'<select id="agenda-'+id+'">'+Object.entries(opts).map(([k,n])=>'<option value="'+text(k)+'" '+(k===v?"selected":"")+'>'+text(n)+'</option>').join("")+'</select></label>';
+ return '<div class="two-col"><div class="stack">'+auxPanel()+'<section class="panel"><h2>Registrar ou atualizar agenda</h2><p>Use um código estável por compromisso (ex.: rodada da competição). Reutilize o código ao adiar ou remarcar. A data observada é a data do PES em que a informação foi conferida.</p>'+
+ (c.error?'<p>'+text(c.error)+'</p>':'')+'<div class="market-fields stack">'+sel("kind","Tipo",{fixture:"Partida",window:"Janela de transferências"},r.kind)+input("code","Código do compromisso ou janela",r.code)+input("competition","Competição (partida)",r.competition)+input("opponent","Adversário (partida)",r.opponent||(auxFor==="agenda"?auxChoice:""))+sel("venue","Mando",venueLabels,r.venue||"unknown")+sel("status","Estado",{scheduled:"Agendada",postponed:"Adiada sem data",window:"Janela observada"},r.status)+input("date","Data da partida / início da janela",r.date||(auxFor==="agenda"?inferredDate():""),"date")+input("end","Fim da janela",r.end,"date")+input("observed","Data da observação no PES",r.observed,"date")+input("source","Evidência",auxFor==="agenda"?auxReference():"")+sel("match","Resultado ou agenda existente (opcional)",Object.fromEntries([["","Não vincular"],...c.known.map(m=>[m.id,"R"+m.round+" · "+m.date+" · "+m.opponent])]),r.match_ref||"")+'</div><button class="btn" id="agenda-save" '+(!w||agendaBusy?"disabled":"")+'>Confirmar registro</button> <button class="btn secondary small" id="agenda-new">Novo</button><p id="agenda-status" role="status">'+text(agendaMessage)+'</p></section>'+calendarHistory()+'</div><div class="stack"><section class="panel"><h2>Partidas e compromissos</h2>'+c.fixtures.map(x=>'<div class="issue-item"><strong>'+text(x.opponent)+'</strong><p>'+text(x.date?date(x.date):"Sem nova data")+' · '+text(x.competition||"Competição a confirmar")+' · '+text(venueLabels[x.venue])+'</p><small>'+text(x.display_status)+'</small>'+(x.kind==="fixture"?'<button class="btn secondary small" data-agenda-edit="'+text(x.id)+'">Atualizar</button>':'')+'</div>').join("")+'</section><section class="panel"><h2>Janelas observadas</h2>'+(c.windows.length?c.windows.map(x=>'<div class="issue-item"><strong>'+text(x.code)+'</strong><p>'+date(x.date)+' a '+date(x.end)+'</p><button class="btn secondary small" data-agenda-edit="'+text(x.id)+'">Atualizar</button></div>').join(""):'<p>Sem intervalo comprovado.</p>')+'<small>Uma janela registrada não confirma uma transferência nem avanço da carreira.</small></section></div></div>';
+}
+async function saveAgenda(){
+ if(agendaBusy||!data.calendar||data.calendar.error)return;
+ const get=k=>$("#agenda-"+k).value.trim(),win=get("kind")==="window",status=win?"window":get("status");
+ const row={kind:get("kind"),code:get("code"),competition:win?"":get("competition"),opponent:win?"":get("opponent"),venue:win?"unknown":get("venue"),status,date:status==="postponed"?null:get("date"),end:win?get("end"):null,observed:get("observed"),source:get("source"),match_ref:win?null:get("match")||null};
+ agendaBusy=true;$("#agenda-save").disabled=true;
+ try{const r=await fetch("/api/calendar",{method:"POST",headers:{"Content-Type":"application/json","X-MLU-Calendar":"1"},body:JSON.stringify({expected:data.calendar.revision,row})});const b=await r.json();if(!r.ok)throw Error(b.error);data.calendar=b;agendaEdit=null;auxFor="";agendaMessage="Agenda conferida e atualizada no sandbox.";render()}catch(e){$("#agenda-status").textContent=e.message}finally{agendaBusy=false;if($("#agenda-save"))$("#agenda-save").disabled=false}
+}
+function observedNotes(){
+ const o=data?.observations||{observations:[],review:[]};
+ return '<section class="panel"><h2>Notas nas evidências de partidas</h2><p>Notas visíveis não comprovam titularidade, disponibilidade ou escalação.</p>'+o.observations.slice().reverse().map(x=>'<div class="issue-item"><strong>'+text(x.player)+' · '+num(x.rating,1)+'</strong><small>R'+x.round+' · '+text(x.kind==="transcricao_visual"?"Transcrição visual existente":"Candidato OCR concordante")+'</small></div>').join("")+(o.review.length?'<details><summary>Revisão necessária ('+o.review.length+')</summary>'+o.review.map(x=>'<p>R'+x.round+' · '+text(x.reason)+'</p>').join("")+'</details>':'')+'</section>';
+}
+
 let marketMessage="",marketBusy=false,marketSelected=null;
 const marketLabels={inquiry:"Sondagem",proposal:"Proposta",negotiation:"Negociação",refused:"Recusa",confirmed:"Acordo confirmado",effective:"Chegada/saída efetiva"};
 const marketData=()=>data?.market||{rows:[],latest:[],feed:[],pending:[],revision:null};
@@ -515,9 +562,9 @@ function marketView(){
  const allowed={inquiry:["proposal","negotiation","refused","confirmed"],proposal:["negotiation","refused","confirmed"],negotiation:["proposal","refused","confirmed"],confirmed:["effective"],refused:[],effective:[]};
  const statuses=r.status?Object.fromEntries((allowed[r.status]||[]).map(k=>[k,marketLabels[k]])):marketLabels;
  return '<div class="two-col"><div class="stack"><section class="panel"><h2>Registrar movimentação do PES</h2><p>Transcreva o que o jogo mostra, sem presumir conclusão ou disponibilidade. O registro não altera o elenco oficial. Para uma chegada ou saída efetiva, confirme que ocorreu em janela aberta.</p>'+
- (m.error?'<p class="callout">'+text(m.error)+'</p>':"")+
+ link("Ler captura ou conferir janela","agenda","secondary small")+(calendarData().windows.length?'<p class="small">Janelas observadas: '+calendarData().windows.map(x=>text(x.code)+" · "+date(x.date)+" a "+date(x.end)).join(" | ")+'</p>':"")+(m.error?'<p class="callout">'+text(m.error)+'</p>':"")+
  '<label>Negociação existente<select id="market-deal"><option value="">Nova negociação</option>'+m.latest.map(x=>'<option value="'+text(x.deal)+'" '+(marketSelected===x.deal?"selected":"")+'>'+text(x.player+" · "+x.club+" · "+marketLabels[x.status])+'</option>').join("")+'</select></label><button type="button" class="btn secondary small" id="market-select" '+(marketBusy?"disabled":"")+'>Carregar seleção</button>'+
- '<div class="market-fields stack">'+input("player","Jogador",r.player)+input("club","Outro clube",r.club)+select("direction","Direção",{in:"Entrada",out:"Saída"},r.direction)+select("type","Modalidade",{transfer:"Transferência",loan:"Empréstimo"},r.type)+select("status","Etapa",statuses,undefined)+input("date","Data no PES",undefined,"date")+select("window","Janela na data registrada",{unknown:"Não comprovada",closed:"Fechada",open:"Aberta (conferida no PES)"},"unknown")+input("source","Referência da evidência (ex.: nome do print)",undefined)+select("importance","Importância informada",{unknown:"Não informada",regular:"Regular",key:"Peça importante"},r.importance||"unknown")+input("need","Necessidade do elenco (opcional)",r.need)+input("fee","Valor em R$ inteiros (opcional)",r.fee,"number")+input("budget","Orçamento em R$ inteiros (opcional)",r.budget,"number")+'</div>'+
+ '<div class="market-fields stack">'+input("player","Jogador",r.player||(auxFor==="mercado"?auxChoice:""))+input("club","Outro clube",r.club)+select("direction","Direção",{in:"Entrada",out:"Saída"},r.direction)+select("type","Modalidade",{transfer:"Transferência",loan:"Empréstimo"},r.type)+select("status","Etapa",statuses,undefined)+input("date","Data no PES (conferir candidato)",auxFor==="mercado"?inferredDate():"","date")+select("window","Janela na data registrada",{unknown:"Não comprovada",closed:"Fechada",open:"Aberta (conferida no PES)"},"unknown")+input("source","Referência da evidência (ex.: nome do print)",auxFor==="mercado"?auxReference():"")+select("importance","Importância informada",{unknown:"Não informada",regular:"Regular",key:"Peça importante"},r.importance||"unknown")+input("need","Necessidade do elenco (opcional)",r.need)+input("fee","Valor em R$ inteiros (opcional)",r.fee,"number")+input("budget","Orçamento em R$ inteiros (opcional)",r.budget,"number")+'</div>'+
  '<p class="small muted">Acordo confirmado não disponibiliza o jogador. Chegada registrada também não comprova condição física ou escalação.</p><button type="button" id="market-save" class="btn" '+(!canWrite||marketBusy||!Object.keys(statuses).length?"disabled":"")+'>Registrar evidência</button><p role="status">'+text(marketMessage||(!canWrite?"Gravação disponível apenas no laboratório verificado.":""))+'</p></section>'+marketPending()+'</div><div class="stack"><section class="panel"><h2>Última etapa por negociação</h2>'+
  (m.latest.length?m.latest.slice().reverse().map(x=>'<div class="issue-item"><strong>'+text(x.player)+'</strong><p>'+text(marketLabels[x.status]+" · "+x.club)+'</p><small>'+date(x.date)+' · '+text(x.status==="effective"?"Movimentação registrada":x.status==="confirmed"?"Aguardando efetivação":"Sem movimentação confirmada")+'</small></div>').join(""):'<p>Nenhuma movimentação registrada.</p>')+'</section>'+m.feed.filter(x=>x.marketSource).slice().reverse().map(editorialCard).join("")+'</div></div>';
 }
@@ -531,7 +578,7 @@ async function saveMarket(){
  try{
    const r=await fetch("/api/market",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","X-MLU-Market":"1"},body:JSON.stringify({expected:data.market.revision,deal:marketSelected,row})});
    const b=await r.json();if(!r.ok)throw Error(b.error||"Registro recusado.");
-   if(data)data.market=b;marketMessage="Movimentação registrada e conferida no sandbox.";marketSelected=null;await loadView(false);
+   if(data)data.market=b;marketMessage="Movimentação registrada e conferida no sandbox.";marketSelected=null;auxFor="";await loadView(false);
  }catch(e){marketMessage=e.message;if($("#market-save"))$("#market-save").nextElementSibling.textContent=marketMessage;return}
  finally{marketBusy=false;if($("#market-save"))$("#market-save").disabled=false}
  render();
@@ -548,12 +595,12 @@ function squadView(){
  const input=(id,label,v,type="text")=>'<label>'+label+'<input id="squad-'+id+'" type="'+type+'" value="'+text(v??"")+'"></label>';
  const select=(id,label,options,value)=>'<label>'+label+'<select id="squad-'+id+'">'+options.map(([k,v])=>'<option value="'+text(k)+'" '+(k===value?"selected":"")+'>'+text(v)+'</option>').join("")+'</select></label>';
  return '<div class="two-col"><div class="stack"><section class="panel"><h2>Registrar evidência do elenco</h2><p>Use o nome exato e a referência da captura. Em caso de homônimos, use nomes distintos. A data é do PES, não do Windows.</p>'+
- (s.error?'<p class="callout">'+text(s.error)+'</p>':"")+
+ link("Ler captura de elenco","agenda","secondary small")+(s.error?'<p class="callout">'+text(s.error)+'</p>':"")+
  '<div class="market-fields stack">'+select("select","Jogador conhecido",[["","Novo jogador"],...s.players.map(x=>[x.player,x.player])],squadPlayer)+'<button class="btn secondary small" id="squad-edit" type="button">Carregar seleção</button>'+
- input("player","Jogador",p.player)+select("action","Tipo de registro",Object.entries(squadActions),"profile")+input("date","Data no PES (perfil ou condição)",undefined,"date")+input("source","Referência do print ou registro",undefined)+input("position","Posição (somente perfil)",p.position)+select("importance","Importância (somente perfil)",[["unknown","Não informada"],["regular","Regular"],["key","Peça importante"]],p.importance||"unknown")+
+ input("player","Jogador",p.player||(auxFor==="elenco"?auxChoice:""))+select("action","Tipo de registro",Object.entries(squadActions),"profile")+input("date","Data no PES (perfil ou condição)",auxFor==="elenco"?inferredDate():"","date")+input("source","Referência do print ou registro",auxFor==="elenco"?auxReference():"")+input("position","Posição (somente perfil)",p.position)+select("importance","Importância (somente perfil)",[["unknown","Não informada"],["regular","Regular"],["key","Peça importante"]],p.importance||"unknown")+
  select("match","Partida (somente participação)",[["","Selecione"],...s.matches.map(m=>[m.id,"R"+m.round+" · "+m.date+" · "+m.home+" × "+m.away])],"")+select("participation","Participação registrada",[["starter","Titular"],["substitute","Entrou como reserva"],["not_played","Não entrou"]],"starter")+input("rating","Nota de desempenho (opcional, 0–10)",undefined,"number")+'</div>'+
  '<p class="small muted">Lesão e suspensão permanecem em acompanhamento até confirmação explícita do fim. Sem dado de participação, não se presume ausência. O perfil não comprova condição de jogo.</p><button class="btn" type="button" id="squad-save" '+(!w||squadBusy?"disabled":"")+'>Registrar evidência</button><p role="status">'+text(squadMessage||(!w?"Gravação disponível no laboratório verificado.":""))+'</p></section>'+squadPending()+'</div><div class="stack"><section class="panel"><h2>Jogadores acompanhados</h2><p class="small muted">Apenas registros fornecidos; não é uma escalação completa.</p>'+
- (s.players.length?s.players.map(x=>'<div class="issue-item"><strong>'+text(x.player)+(x.position?" · "+text(x.position):"")+'</strong><p>'+text(x.availability)+'</p><small>'+x.starts+' titular(es) · '+x.subs+' entrou · '+x.unused+' não entrou · nota média '+(x.average===null?"sem registro":num(x.average,2))+' · recorte observado</small></div>').join(""):'<p>Nenhum jogador registrado.</p>')+'</section>'+s.feed.map(editorialCard).join("")+'</div></div>';
+ (s.players.length?s.players.map(x=>'<div class="issue-item"><strong>'+text(x.player)+(x.position?" · "+text(x.position):"")+'</strong><p>'+text(x.availability)+'</p><small>'+x.starts+' titular(es) · '+x.subs+' entrou · '+x.unused+' não entrou · nota média '+(x.average===null?"sem registro":num(x.average,2))+' · recorte observado</small></div>').join(""):'<p>Nenhum jogador registrado.</p>')+'</section>'+observedNotes()+s.feed.map(editorialCard).join("")+'</div></div>';
 }
 async function saveSquad(){
  if(squadBusy||!data.squad||data.squad.error)return;
@@ -564,7 +611,7 @@ async function saveSquad(){
  try{
    const r=await fetch("/api/squad",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","X-MLU-Squad":"1"},body:JSON.stringify({expected:data.squad.revision,row})});
    const b=await r.json();if(!r.ok)throw Error(b.error||"Registro recusado.");
-   if(data)data.squad=b;squadMessage="Registro conferido no sandbox.";squadPlayer=row.player;
+   if(data)data.squad=b;squadMessage="Registro conferido no sandbox.";squadPlayer=row.player;auxFor="";
  }catch(e){squadMessage=e.message;if($("#squad-save"))$("#squad-save").nextElementSibling.textContent=squadMessage;return}
  finally{squadBusy=false;if($("#squad-save"))$("#squad-save").disabled=false}
  render();
@@ -769,7 +816,7 @@ function mainView(){
  (session.response?'<article class="panel news-card">'+badge("COLETIVA • FICÇÃO DA SESSÃO","proposal")+'<h3>'+text(responseItem().title)+'</h3><p class="quote-text">“'+text(responseItem().text)+'”</p><div class="actions">'+link("Ver coletiva","coletiva")+link("Ver imprensa","imprensa","secondary small")+'</div></article>':
  '<article class="panel news-card">'+badge("PAUTA • NÃO REGISTRADA","proposal")+'<h3>'+text(q.title)+'</h3><p>'+text(q.text)+'</p><div class="actions">'+link("Ver coletiva","coletiva")+'</div></article>')))+
  recentMatches()+'</div>'+
- '<div class="stack hub-side">'+storySummary()+targetCard()+squadPending()+narrativeIndicators()+continuousPanel()+cyclePanel()+officialIndicators()+'</div></div>';
+ '<div class="stack hub-side">'+calendarSummary()+storySummary()+targetCard()+squadPending()+narrativeIndicators()+continuousPanel()+cyclePanel()+officialIndicators()+'</div></div>';
 }
 function matchesTabs(active){
  return '<nav class="tabs" aria-label="Partidas">'+[[partial()?"partidas/r16":"partidas",partial()?"Revisão R16":"Pré-jogo R16"],["partidas/r15","Revisão R15"],["historico","Histórico"]].map(([r,l])=>'<a class="tab" href="#'+r+'" '+(active===r?'aria-current="page"':"")+'>'+l+'</a>').join("")+'</nav>';
@@ -879,13 +926,13 @@ function backstageView(){
  const model=storyModel, active=model?.active||[], closed=model?.closed||[];
  return '<div class="two-col"><div class="stack">'+(active.length?active.map(storyEventCard).join(""):'<section class="panel empty-state">'+badge("FICÇÃO · SANDBOX","proposal")+'<h2>'+(storySuspended?"Memória narrativa suspensa":"Nenhum acontecimento ativo")+'</h2><p>'+(storySuspended?text(storyNotice):"A regra não força um acontecimento a cada partida. O sistema reavalia quando novas evidências reais chegam.")+'</p></section>')+
  (closed.length?'<section class="panel"><details><summary>Pautas encerradas ('+closed.length+')</summary>'+closed.map(e=>'<div class="issue-item"><strong>'+text(e.title)+'</strong><p>'+text(narrativeStatus(e))+' · '+date(e.lastDate)+'</p></div>').join("")+'</details></section>':'')+
- targetCard()+consequencePanel()+marketPending()+squadPending()+sessionHistory()+'</div><div class="stack">'+nextEvidencePanel()+storyMemoryCard()+'<section class="panel"><h2>Validação da continuidade</h2><p id="replay-audit" role="status">Consultando replay do diário…</p></section>'+'<section class="panel"><h2>Regras de continuidade</h2><p>Uma pauta de decisão ativa por vez; a diretoria pode acompanhar metas sem criar outra decisão. Repetição limitada pelo intervalo de cada pauta. A prioridade diminui com os dias da carreira; novas partidas comprovadas resolvem ou reabrem pendências.</p><p class="footnote">As metas e cenas seguem regras locais; Qwen seleciona somente pautas e reações editoriais fictícias. A data do Windows e cliques não avançam a carreira.</p></section>'+officialIndicators()+narrativeIndicators()+'</div></div>';
+ targetCard()+consequencePanel()+marketPending()+squadPending()+sessionHistory()+'</div><div class="stack">'+calendarSummary()+nextEvidencePanel()+storyMemoryCard()+'<section class="panel"><h2>Validação da continuidade</h2><p id="replay-audit" role="status">Consultando replay do diário…</p></section>'+'<section class="panel"><h2>Regras de continuidade</h2><p>Uma pauta de decisão ativa por vez; a diretoria pode acompanhar metas sem criar outra decisão. Repetição limitada pelo intervalo de cada pauta. A prioridade diminui com os dias da carreira; novas partidas comprovadas resolvem ou reabrem pendências.</p><p class="footnote">As metas e cenas seguem regras locais; Qwen seleciona somente pautas e reações editoriais fictícias. A data do Windows e cliques não avançam a carreira.</p></section>'+officialIndicators()+narrativeIndicators()+'</div></div>';
 }
 function historyView(){
  const matches=[...data.factual.history,data.factual.pending_match].reverse().filter(m=>historyFilter==="all"||m.status===historyFilter),p=partial();
  return filterControls("history",[["all","Todas"],["applied","Aplicadas (2)"],["review","Em revisão ("+(1+Number(!!p)+laterMatches().length)+")"]],historyFilter)+
   '<div class="history-list">'+(historyFilter!=="applied"?laterMatches().slice().reverse().map(m=>'<a class="history-row" href="#'+batchRoute(m)+'"><span class="row-round">Rodada '+m.round+'</span><div class="row-head"><strong>'+text(m.home)+' × '+text(m.away)+'</strong><span class="muted small">'+date(m.date)+' · Lote '+text(m.batch)+' · não aplicada</span></div><div class="row-result"><span>'+text(score(m))+'</span>'+badge("PRÉVIA OCR","pending")+'</div></a>').join(""):"")+(p&&historyFilter!=="applied"?'<a class="history-row" href="#partidas/r16"><span class="row-round">Rodada 16</span><div class="row-head"><strong>'+text(p.context.home||"Mandante a conferir")+' × '+text(p.context.away||"Visitante a conferir")+'</strong><span class="muted small">Diagnóstico OCR parcial · não aplicada</span></div><div class="row-result"><span>'+text(p.score?p.score.home+" – "+p.score.away:"A conferir")+'</span>'+badge("PRÉVIA PARCIAL","pending")+'</div></a>':"")+matches.map(m=>'<a class="history-row" data-match-id="'+text(m.match_id)+'" href="#partidas/r'+m.round+'"><span class="row-round">Rodada '+m.round+'</span><div class="row-head"><strong>'+text(m.home)+' × '+text(m.away)+'</strong><span class="muted small">'+date(m.date)+' • '+(m.venue==="away"?"Fora":"Casa")+' • '+(m.mode==="simulated"?"Simulada no jogo":"Jogo disputado")+'</span></div><div class="row-result"><span>'+text(score(m))+'</span>'+badge(m.status==="applied"?"APLICADA":"EM REVISÃO",m.status==="applied"?"applied":"pending")+'</div></a>').join("")+'</div>'+
- '<p class="callout return-row">A R15 é um resultado real comprovado, mas ainda não está aplicada. A R16 e as novas partidas são prévias OCR separadas, não aplicadas.</p>'+sessionHistory();
+ '<p class="callout return-row">A R15 é um resultado real comprovado, mas ainda não está aplicada. A R16 e as novas partidas são prévias OCR separadas, não aplicadas.</p>'+calendarHistory()+sessionHistory();
 }
 function applyGeometry(){
  document.querySelectorAll("[data-rgb]").forEach(x=>{const c=x.dataset.rgb.split(",").map(Number);if(c.length===3&&c.every(v=>Number.isInteger(v)&&v>=0&&v<=255))x.style.backgroundColor="rgb("+c.join(",")+")"});
@@ -896,7 +943,7 @@ function applyGeometry(){
 function normalizedRoute(){
  const raw=location.hash.slice(1);
  if(/^(?:partidas|coletiva)\/lote\/[0-9]{3}$/.test(raw)||raw==="importacoes")return raw;
- return ["central","partidas","partidas/r13","partidas/r14","partidas/r15","partidas/r16","imprensa","coletiva","coletiva/r16","bastidores","historico","mercado","elenco"].includes(raw)?raw:"central";
+ return ["central","partidas","partidas/r13","partidas/r14","partidas/r15","partidas/r16","imprensa","coletiva","coletiva/r16","bastidores","historico","mercado","elenco","agenda"].includes(raw)?raw:"central";
 }
 function render(){
  if(!data)return;
@@ -918,7 +965,7 @@ function render(){
    view.innerHTML=round===15?r15View():officialMatchView(m);
  }else{
    header(...titles[route]);
-   const renderers={central:mainView,elenco:squadView,mercado:marketView,partidas:preView,imprensa:pressView,coletiva:collectiveView,bastidores:backstageView,historico:historyView};
+   const renderers={central:mainView,agenda:agendaView,elenco:squadView,mercado:marketView,partidas:preView,imprensa:pressView,coletiva:collectiveView,bastidores:backstageView,historico:historyView};
    view.innerHTML=renderers[route]();
  }
  applyGeometry();
@@ -976,6 +1023,10 @@ document.addEventListener("click",e=>{
  if(skip){e.preventDefault();$("#conteudo").focus();return;}
  const btn=e.target.closest("button");
  if(!btn||btn.disabled)return;
+ if(btn.id==="aux-read"){void readAux();return}
+ if(["aux-agenda","aux-market","aux-squad"].includes(btn.id)){chooseAux({"aux-agenda":"agenda","aux-market":"mercado","aux-squad":"elenco"}[btn.id]);return}
+ if(btn.id==="agenda-save"){void saveAgenda();return}
+ if(btn.id==="agenda-new"||btn.dataset.agendaEdit){agendaEdit=btn.dataset.agendaEdit||null;auxFor="";agendaMessage="";render();return}
  if(btn.id==="squad-save"){void saveSquad();return}
  if(btn.id==="squad-edit"){squadPlayer=$("#squad-select").value;render();return}
  if(btn.id==="market-save"){void saveMarket();return}
