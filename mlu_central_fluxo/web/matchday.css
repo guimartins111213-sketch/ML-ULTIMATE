@@ -63,3 +63,11 @@
 .market-fields label,.panel:has(#market-deal)>label{display:grid;gap:.35rem;color:#dce6e5}
 .market-fields input,.market-fields select,#market-deal{width:100%;min-width:0;background:#121a21;color:#f2f5f5;border:1px solid #46565b;border-radius:6px;padding:.65rem}
 .market-fields{margin:.85rem 0}
+
+/* Beta: keep the next action close to the score, with readable persistence state. */
+.beta-memory{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:.75rem;margin-top:.85rem;color:var(--muted)}
+.beta-import-next{display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;margin-bottom:1rem;border-left:4px solid var(--green)}
+.beta-import-next p{margin:.35rem 0 0}
+.beta-next{margin-top:1rem}
+@media(min-width:681px){.rail{overflow-y:auto;overscroll-behavior:contain}}
+@media(max-width:680px){.beta-memory,.beta-import-next{align-items:flex-start}.beta-import-next .actions{width:100%}}

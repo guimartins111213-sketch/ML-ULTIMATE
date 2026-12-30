@@ -533,12 +533,55 @@ def create_server(base=BASE,port=PORT):
     project_reference(base)
     return ThreadingHTTPServer(("127.0.0.1",port),handler_factory(base,port,files))
 
+def beta_check(base=BASE):
+    """Non-invasive Windows readiness: never run OCR or contact Ollama."""
+    import shutil, importlib.util
+    v=check(base)
+    mode=v["integrity"]["mode"]
+    print("BETA | modo:",mode)
+    issues=[]
+    if mode!="lab_verified":issues.append("Copia de referencia: instalar na pasta do laboratorio verificado.")
+    if not shutil.which("node"):issues.append("Node.js nao encontrado: diario narrativo nao pode ser validado.")
+    else:print("NODE: encontrado no PATH")
+    try:
+        raw=narrative_store.read(base)["raw"]
+        if raw is not None:
+            audit=server_replay.verify(raw,v,base)
+            print("DIARIO:",audit["status"],"| referencias verificadas")
+        else:print("DIARIO: sem memoria de arquivo; ativacao opcional na Central")
+    except (OSError,ValueError,TypeError,KeyError):
+        issues.append("Diario existente indisponivel ou incompativel; nao apagar. Conferir as evidencias.")
+    if mode=="lab_verified":
+        partial=v["flow"]["ocr"].get("partial")
+        if not partial or not partial.get("identity_ok") or not partial.get("score"):
+            issues.append("R16: referencia coerente nao disponivel; restabelecer as capturas/relatorio ja existentes antes de importar novas partidas.")
+        for label,reader in (("Agenda",calendar_store.read),("Mercado",market_store.read),("Elenco",squad_store.read),("Acompanhamento",career_handoff.read)):
+            try:
+                journal=reader(base,v);print(label.upper()+":",len(journal["rows"]),"registros conferidos")
+            except (OSError,ValueError,TypeError,KeyError):
+                issues.append(label+": diario existente indisponivel ou incompativel; preservar arquivo.")
+        try:
+            import importar
+            importar.pinned(importar.protected_paths(base))
+            print("OCR: hashes dos componentes congelados conferidos")
+        except (OSError,ValueError,TypeError,KeyError):
+            issues.append("OCR: arquivo congelado ausente ou hash divergente. Nao substituir o motor.")
+        missing=[name for name in ("rapidocr_onnxruntime","onnxruntime","cv2","numpy") if importlib.util.find_spec(name) is None]
+        if missing:issues.append("OCR: dependencias ausentes neste Python: "+", ".join(missing))
+        else:print("OCR: dependencias localizadas (leitura real ainda nao testada)")
+    print("QWEN: opcional; nao consultado nem executado")
+    for item in issues:print("PENDENCIA:",item)
+    print("BETA:", "PRE-CHECAGEM COM PENDENCIAS" if issues else "PRE-CHECAGEM OK | OCR/QWEN reais ainda nao validados")
+    return not issues
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--check",action="store_true",help="verifica arquivos e dados; não inicia servidor")
     p.add_argument("--open",action="store_true",help="abre navegador local após iniciar servidor")
+    p.add_argument("--beta-check",action="store_true",help="pre-checagem local sem executar OCR ou Ollama")
     args=p.parse_args()
     try:
+        if args.beta_check:return 0 if beta_check() else 3
         check()
         if args.check:return 0
         server=create_server()

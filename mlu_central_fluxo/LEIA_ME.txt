@@ -102,3 +102,26 @@ CICLO EDITORIAL — continuidade por partida
   motor narrativo com o próximo resultado em ordem cronológica.
 - Os testes de contrato usam transporte simulado; Ollama real permanece
   pendente de validação no PC. Sem chamadas durante a atualização.
+
+BETA — INICIO NO WINDOWS (mesma pasta mlu_central_fluxo)
+1. Feche a Central antiga (Ctrl+C). No repositorio Git atualizado, execute
+   py -3 tools/atualizar_lab.py "CAMINHO_DA_RAIZ_DO_LAB"
+   A instalacao reconhecida recebe apenas codigo; rollback disponivel.
+2. Abra VALIDAR_CENTRAL.cmd uma vez. A pre-checagem verifica manifesto,
+   Revisao 4, dois jogos aplicados, diarios existentes, Node e presenca dos
+   componentes OCR. Ela nao le novas capturas e nao consulta Ollama.
+   Se houver pendencia, guarde a mensagem; nao apague arquivos.
+3. ABRIR_CENTRAL.cmd inicia o mesmo servidor e abre a Central no navegador.
+4. Central indica a proxima acao. Preparacao e Importar ficam no menu.
+   Jogue normalmente; ao chegar o resultado, selecione as capturas reais
+   e use Guardar e processar fila. Confirme apenas ambiguidades essenciais.
+   Qwen inicia desligado; ligue apenas quando quiser uma tentativa local.
+5. Responda a coletiva e as pautas geradas pelo programa. A memoria deve
+   mostrar GUARDADA NO SANDBOX para restaurar escolhas apos F5; se ainda
+   nao ativou, escolha Guardar narrativa no sandbox em Bastidores.
+   A agenda e as entradas complementares sao opcionais.
+
+Aceitacao ainda necessaria no PC: executar a pre-checagem, observar o Hub
+em navegador real, conferir a importacao OCR de captura real ja existente
+em copia isolada e, se desejado, uma tentativa Qwen real por partida de
+teste isolada. Nenhuma partida oficial deve ser simulada para testar.

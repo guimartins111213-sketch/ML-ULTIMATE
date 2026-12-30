@@ -27,7 +27,7 @@ def verify(target,manifest):
         require(sha(read(target/name))==wanted,"Arquivo divergente: "+name)
 def state_hashes(lab):
     out={}
-    for name in ("career_state.json","sandbox_studio_v2/r15/career_state.json","sandbox_studio_v2/r15/r15_studio_v2_draft.json","mlu_sandbox_narrativa/diario_c_v2.json"):
+    for name in ("career_state.json","sandbox_studio_v2/r15/career_state.json","sandbox_studio_v2/r15/r15_studio_v2_draft.json","mlu_sandbox_narrativa/diario_c_v2.json","mlu_sandbox_narrativa/agenda_v1.json","mlu_sandbox_narrativa/mercado_v1.json","mlu_sandbox_narrativa/elenco_v1.json","mlu_sandbox_narrativa/acompanhamento_v1.json"):
         p=lab/name
         out[name]=sha(read(p)) if p.exists() or p.is_symlink() else None
     require(out["career_state.json"]=="69236c2ac01985e508ed1f7c08022427c7aff8f5c47ba22106f46858ea0cff58" and out["sandbox_studio_v2/r15/career_state.json"]==out["career_state.json"] and out["sandbox_studio_v2/r15/r15_studio_v2_draft.json"]=="5386bb5235013c730b113ddefd7a96fdc7707b49cd34029ed1c15dfee7719861","Estado protegido fora da Revisão 4; não modificar.")
@@ -55,7 +55,7 @@ def main():
     repo=Path(__file__).resolve().parents[1]
     source=repo/"mlu_central_fluxo"
     origins=[json.loads(read(repo/"tools"/name)) for name in (
-        "manifest_base.json","manifest_ciclo_712c.json","manifest_ciclo_f420.json","manifest_ciclo_2145.json","manifest_ciclo_bd47.json","manifest_ciclo_7d8d.json","manifest_ciclo_44e3.json","manifest_ciclo_5768.json","manifest_ciclo_e50a.json","manifest_ciclo_161f.json","manifest_ciclo_3fc3.json","manifest_ciclo_1a71.json","manifest_ciclo_dbf3.json")]
+        "manifest_base.json","manifest_ciclo_712c.json","manifest_ciclo_f420.json","manifest_ciclo_2145.json","manifest_ciclo_bd47.json","manifest_ciclo_7d8d.json","manifest_ciclo_44e3.json","manifest_ciclo_5768.json","manifest_ciclo_e50a.json","manifest_ciclo_161f.json","manifest_ciclo_3fc3.json","manifest_ciclo_1a71.json","manifest_ciclo_dbf3.json","manifest_ciclo_8d45.json")]
     new=json.loads(read(source/"MANIFEST.json"))
     current=json.loads(read(target/"MANIFEST.json"))
     # Each destination has its own rollback, leaving older backups intact.

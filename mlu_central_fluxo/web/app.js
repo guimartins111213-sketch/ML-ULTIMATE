@@ -11,7 +11,7 @@ const titles={
  central:["Central da carreira","Brasileirão Série B  •  Jornada de Fábio Matias","central"],
  partidas:["Pré-jogo da Rodada 16","Aguardando as capturas reais; sem compromisso oficial.","partidas"],
  elenco:["Elenco","Disponibilidade observada e dinâmica narrativa em sandbox.","elenco"],
- preparacao:["Preparação da carreira","Agenda, compromissos e condições registradas · sandbox.","partidas"],
+ preparacao:["Preparação da carreira","Agenda, compromissos e condições registradas · sandbox.","preparacao"],
  agenda:["Calendário","Agenda observada, capturas e janelas · sandbox.","agenda"],
  mercado:["Mercado e elenco","Movimentações informadas pelo jogador · sandbox separado.","mercado"],
  imprensa:["Imprensa","Fatos verificados e pautas editoriais da carreira.","imprensa"],
@@ -332,7 +332,7 @@ function laterQuestion(m){
  const t=(storyModel?.log||[]).find(x=>x.matchId===k.id&&["followup","reopened"].includes(x.phase)&&x.rule==="concede_at_most_one");
  const prior=priorCollective(k);
  const follow=prior?.interpretation?.uncertain?null:({critique:"O que mudou desde a sua avaliação crítica?",praise:"O que pretende manter após o reconhecimento anterior?",justification:"O contexto que apresentou na última coletiva ainda se aplica?",commitment:"Como pretende acompanhar o compromisso declarado?",promise:"Como pretende transformar a declaração em ações acompanháveis?",opinion:"O resultado recente mudou a sua avaliação?",intention:"Como avalia a continuidade da intenção declarada?"}[["commitment","promise","critique","praise","justification","opinion","intention"].find(t=>prior?.interpretation?.types?.includes(t))]);
- const question=(!t&&follow)||editorialContext(k)?.question||(t?(t.phase==="followup"?"A meta defensiva foi atingida no placar observado. O que pretende manter?":"A meta defensiva não foi atingida. Qual será a prioridade agora?"):(editorialCycle().questions[k.id]?.text||(k.gf>k.ga?"O que pretende manter depois da vitória?":k.gf<k.ga?"Qual será a prioridade após a derrota?":"Depois do empate, o que precisa ser priorizado?")));
+ const question=t?(t.phase==="followup"?"A meta defensiva foi atingida no placar observado. O que pretende manter?":"A meta defensiva não foi atingida. Qual será a prioridade agora?"):(follow||editorialContext(k)?.question||editorialCycle().questions[k.id]?.text||(k.gf>k.ga?"O que pretende manter depois da vitória?":k.gf<k.ga?"Qual será a prioridade após a derrota?":"Depois do empate, o que precisa ser priorizado?"));
  return {id:"question:"+k.id+":post",class:"continuous_question",match_id:k.id,title:question,text:(editorialContext(k)?.context||"Pauta editorial baseada na prévia; não presume lances.")+(prior?" Na coletiva anterior (R"+prior.round+"), você declarou: “"+prior.text+"”. A imprensa pede continuidade ou revisão da sua posição, sem presumir promessa.":""),date:k.date,batch:m.batch,round:k.round};
 }
 function laterResponse(m){
@@ -359,7 +359,7 @@ function continuousPanel(){
  '<p class="footnote">'+c.matches.length+' nova(s) prévia(s), nenhuma aplicada.</p></section>';
 }
 const captureRoles=[["01_central","Central pré-jogo",true],["04_estatisticas","Estatísticas finais",true],["05_notas","Notas / MVP",true],["02_escalacao","Escalações",false],["03_plano","Plano de jogo",false],["06_classificacao","Classificação",false]];
-let intakeNotice="",intakeBusy=false,queueTimer=null,queueWasRunning=false,queueNeedsRefresh=false,useQwen=true;
+let intakeNotice="",intakeBusy=false,queueTimer=null,queueWasRunning=false,queueNeedsRefresh=false,useQwen=false;
 const capLabel=r=>captureRoles.find(x=>x[0]===r)?.[1]||r;
 function reviewInputs(b){
  return '<div class="review-core"><h3>Confirmar somente campos críticos</h3><p>Leia cada captura original. Se não conseguir confirmar, deixe o lote pendente.</p>'+b.required_review.map((f,i)=>{
@@ -375,11 +375,12 @@ function importsView(){
  (b.status==="review"?reviewInputs(b):"")+
  (b.status!=="preview"&&b.review_fields?.length?'<details><summary>Leituras complementares e originais</summary>'+b.review_fields.map(f=>'<div class="issue-item"><strong>'+text(f.role+' · '+f.label)+'</strong><p>'+text(f.reason||"Sem leitura coerente")+'</p><p class="small muted">'+text(f.options?.map(v=>formatCandidate(v,"")).join(" | ")||"Sem candidato")+'</p></div>').join("")+'</details>':"")+
  (b.status==="preview"?badge(cycleLabels[editorialCycle().matches.find(x=>x.batch===b.id)?.status]||"EDITORIAL PENDENTE","proposal")+link("Ver partida","partidas/lote/"+b.id,"secondary"):'<div class="r16-evidence">'+b.files.map(f=>'<div class="evidence"><a href="/carreira-evidencias/'+text(b.id)+'/'+text(f.role)+'" target="_blank" rel="noopener"><img loading="lazy" src="/carreira-evidencias/'+text(b.id)+'/'+text(f.role)+'" alt="'+text(capLabel(f.role))+'"></a><span>'+text(capLabel(f.role))+'</span></div>').join("")+'</div>')+'</article>').join("");
+ const recent=laterMatches().at(-1);
  const pending=c.batches.filter(b=>!b.report_sha256&&!b.diagnostic_ready&&b.files.length<6&&b.status!=="preview"&&b.status!=="review");
  const enabled=data.integrity.mode==="lab_verified";
- return '<div class="two-col"><div class="stack"><section class="panel"><h2>Guardar capturas de uma partida</h2><p>Selecione as telas da mesma partida que você jogou naturalmente. Guarde os lotes em ordem cronológica; não é preciso refazer jogos.</p>'+
- (enabled?'<label for="capture-target">Destino</label><select id="capture-target"><option value="">Novo lote</option>'+pending.map(b=>'<option value="'+text(b.id)+'">Completar lote '+text(b.id)+' ('+b.files.length+'/6)</option>').join("")+'</select><div class="capture-grid">'+captureRoles.map(([r,label,required])=>'<div class="capture-field"><label for="capture-'+r+'">'+text(label)+(required?' <span class="small muted">· essencial</span>':' <span class="small muted">· opcional</span>')+'</label><input type="file" id="capture-'+r+'" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"></div>').join("")+'</div><div class="actions"><button id="save-captures" class="btn" '+(intakeBusy?"disabled":"")+'>Guardar capturas</button><button id="save-process" class="btn secondary" '+(intakeBusy?"disabled":"")+'>Guardar e processar fila</button></div>':'<p class="small muted">A captura só pode ser guardada na instalação do laboratório local.</p>')+
- '<p id="intake-notice" class="small" role="status">'+text(intakeNotice)+'</p><p class="footnote">Os arquivos são preservados no sandbox; as três telas essenciais liberam o OCR. Sem elas, o lote pode ficar aguardando. Nenhum dado ausente é inventado.</p></section><section class="panel"><div class="panel-title"><h2>Fila de importação</h2>'+badge(c.batches.length+' lote(s)',"analysis-tone")+'</div><p class="small muted">Próximo lote: '+text(c.next_batch)+' · pausa quando falta evidência ou há revisão crítica.</p><label class="capture-check"><input id="qwen-import" type="checkbox" '+(useQwen?"checked":"")+'> Usar Qwen3:8b nas prévias aceitas</label><p class="small muted">Uma tentativa por partida. Sem retry; falha ou indisponibilidade usa narrativa determinística. Não reprocessa R16.</p><div id="queue-status" role="status">Consultando processamento…</div><div class="actions"><button id="process-captures" class="btn" '+(!enabled||intakeBusy?"disabled":"")+'>Processar fila</button><button id="refresh-ocr" class="btn secondary">Atualizar evidências</button></div><p class="footnote">OCR local e editorial sob solicitação. Atualizar a página não executa OCR nem Ollama.</p></section>'+rows+'</div><div class="stack">'+cyclePanel()+targetCard()+officialIndicators()+'</div></div>';
+ return (recent&&!storySuspended?'<section class="panel beta-import-next"><div><h2>Última prévia aceita · R'+text(recent.round)+'</h2><p>'+text(recent.home)+' '+text(score(recent))+' '+text(recent.away)+'</p></div><div class="actions">'+link("Ver revisão",batchRoute(recent),"secondary")+(laterResponse(recent)?continueCareerLink():link("Responder coletiva",collectiveRoute(recent)))+'</div></section>':"")+'<div class="two-col"><div class="stack"><section class="panel"><h2>Guardar capturas de uma partida</h2><p>Selecione as telas da mesma partida que você jogou naturalmente. Guarde os lotes em ordem cronológica; não é preciso refazer jogos.</p>'+
+ (enabled?'<label for="capture-target">Destino</label><select id="capture-target"><option value="">Novo lote</option>'+pending.map(b=>'<option value="'+text(b.id)+'">Completar lote '+text(b.id)+' ('+b.files.length+'/6)</option>').join("")+'</select><div class="capture-grid">'+captureRoles.map(([r,label,required])=>'<div class="capture-field"><label for="capture-'+r+'">'+text(label)+(required?' <span class="small muted">· essencial</span>':' <span class="small muted">· opcional</span>')+'</label><input type="file" id="capture-'+r+'" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"></div>').join("")+'</div><label class="capture-check"><input id="qwen-import" type="checkbox" '+(useQwen?"checked":"")+'> Usar Qwen3:8b nas prévias aceitas</label><p class="small muted">Desligado ao abrir. Ative somente se quiser usar o modelo: uma tentativa por partida, sem retry. Sem Qwen, o editorial local encerra a partida sem chamada posterior. Não reprocessa R16.</p><div class="actions"><button id="save-process" class="btn" '+(intakeBusy?"disabled":"")+'>Guardar e processar fila</button><button id="save-captures" class="btn secondary" '+(intakeBusy?"disabled":"")+'>Guardar capturas</button></div>':'<p class="small muted">A captura só pode ser guardada na instalação do laboratório local.</p>')+
+ '<p id="intake-notice" class="small" role="status">'+text(intakeNotice)+'</p><p class="footnote">Os arquivos são preservados no sandbox; as três telas essenciais liberam o OCR. Sem elas, o lote pode ficar aguardando. Nenhum dado ausente é inventado.</p></section><section class="panel"><div class="panel-title"><h2>Fila de importação</h2>'+badge(c.batches.length+' lote(s)',"analysis-tone")+'</div><p class="small muted">Próximo lote: '+text(c.next_batch)+' · pausa quando falta evidência ou há revisão crítica.</p><div id="queue-status" role="status">Consultando processamento…</div><div class="actions"><button id="process-captures" class="btn" '+(!enabled||intakeBusy?"disabled":"")+'>Processar fila</button><button id="refresh-ocr" class="btn secondary">Atualizar evidências</button></div><p class="footnote">OCR local e editorial sob solicitação. Atualizar a página não executa OCR nem Ollama.</p></section>'+rows+'</div><div class="stack">'+cyclePanel()+targetCard()+officialIndicators()+'</div></div>';
 }
 async function importPost(path,body,mime="application/json"){
  const r=await fetch("/api/importacao/"+path,{method:"POST",credentials:"same-origin",headers:{"Content-Type":mime,"X-MLU-Import":"1"},body:mime==="application/json"?JSON.stringify(body):body});
@@ -443,7 +444,7 @@ function laterMatchView(m){
 function laterCollectiveView(m){
  if(storySuspended)return narrativeBlocked();
  const q=laterQuestion(m),r=laterResponse(m);
- return '<section class="panel screen-hero md-type" data-kind="press">'+badge("COLETIVA FICTÍCIA · R"+m.round,"proposal")+'<h2>'+text(m.home)+' '+text(score(m))+' '+text(m.away)+'</h2><p>Declaração narrativa, sem efeito oficial.</p></section><section class="panel"><h2>'+text(q?.title||"Pauta indisponível")+'</h2><p class="small muted">'+text(q?.text||"")+(r?" · Pauta atual; a resposta anterior permanece registrada.":"")+'</p><label for="next-answer">Resposta do treinador</label><textarea id="next-answer" rows="4" maxlength="1000" data-match="'+text(m.match_id)+'">'+text(nextDrafts[m.match_id]??r?.text??"")+'</textarea><div class="actions"><button id="publish-next" class="btn" data-batch="'+text(m.batch)+'" '+(!String(nextDrafts[m.match_id]??r?.text??"").trim()||filePending?"disabled":"")+'>Publicar no sandbox</button>'+(r?'<button id="withdraw-next" class="btn secondary" data-batch="'+text(m.batch)+'">Retirar publicação</button>':"")+'</div>'+(r?'<div class="draft-preview published"><strong>Declaração publicada</strong><p>'+text(r.text)+'</p></div>':"")+'<p class="small muted">'+text(fileNotice||storyNotice)+'</p>'+link("Ver imprensa","imprensa","secondary")+'</section>';
+ return '<section class="panel screen-hero md-type" data-kind="press">'+badge("COLETIVA FICTÍCIA · R"+m.round,"proposal")+'<h2>'+text(m.home)+' '+text(score(m))+' '+text(m.away)+'</h2><p>Declaração narrativa, sem efeito oficial.</p></section><section class="panel"><h2>'+text(q?.title||"Pauta indisponível")+'</h2><p class="small muted">'+text(q?.text||"")+(r?" · Pauta atual; a resposta anterior permanece registrada.":"")+'</p><label for="next-answer">Resposta do treinador</label><textarea id="next-answer" rows="4" maxlength="1000" data-match="'+text(m.match_id)+'">'+text(nextDrafts[m.match_id]??r?.text??"")+'</textarea><div class="actions"><button id="publish-next" class="btn" data-batch="'+text(m.batch)+'" '+(!String(nextDrafts[m.match_id]??r?.text??"").trim()||filePending?"disabled":"")+'>Publicar no sandbox</button>'+(r?'<button id="withdraw-next" class="btn secondary" data-batch="'+text(m.batch)+'">Retirar publicação</button>':"")+'</div>'+(r?'<div class="draft-preview published"><strong>Declaração publicada</strong><p>'+text(r.text)+'</p></div>':"")+'<p class="small muted">'+text(fileNotice||storyNotice)+'</p>'+'<div class="actions beta-next">'+(r?continueCareerLink():"")+link("Ver imprensa","imprensa","secondary")+'</div></section>';
 }
 function commitmentProgress(e){
  return globalThis.MLUMatchday?.commitment(e)||(e?.commitment?'<p class="small muted">'+e.commitment.results.length+'/'+e.commitment.window+' resultados observados.</p>':"");
@@ -495,7 +496,7 @@ function r16CollectiveView(){
  const options=["Vamos priorizar a organização da equipe e trabalhar para melhorar no próximo jogo.","Quero valorizar o trabalho coletivo e manter a concentração.","Vamos avaliar o desempenho com calma antes de tomar decisões."];
  return '<section class="panel screen-hero md-type" data-kind="press">'+badge("COLETIVA FICTÍCIA · R16","proposal")+'<h2>'+text(m.home)+' '+m.homeGoals+' – '+m.awayGoals+' '+text(m.away)+'</h2><p>'+text(storyEngine.origin(m))+'</p></section><div class="two-col"><div class="stack"><section class="panel"><h2>'+text(q.title)+'</h2><p class="card-subtitle">Escolha uma declaração ou escreva uma resposta. A pauta e a publicação são ficção.</p><div class="story-choices">'+options.map((t,i)=>'<button class="story-choice" data-r16-statement="'+i+'" type="button">'+text(t)+'</button>').join("")+'</div><label for="r16-answer" class="small muted">Resposta opcional</label><textarea id="r16-answer" maxlength="1000" placeholder="Sua resposta…">'+text(r16Draft)+'</textarea><div class="actions"><button type="button" id="publish-r16" class="btn" '+(!r16Draft.trim()?"disabled":"")+'>Publicar na narrativa</button></div><p class="small muted">'+(storyPersist?"Memória ativa: "+memoryState()+".":"A declaração fica somente nesta aba.")+' '+link("Memória narrativa","bastidores","secondary small")+'</p>'+
  (r16ResponseItem()?'<div class="draft-preview published"><strong>Declaração fictícia na narrativa</strong><p>'+text(r16Response.text)+'</p>'+link("Ver imprensa","imprensa","secondary")+' <button id="withdraw-r16" class="btn secondary small" type="button">Retirar do feed</button></div>':'')+
- '</section>'+storySummary()+'</div>'+officialIndicators()+'</div><div class="return-row">'+link("Voltar à Central","central")+'</div>';
+ '</section>'+storySummary()+'</div>'+officialIndicators()+'</div><div class="return-row actions">'+(r16ResponseItem()?continueCareerLink():"")+link("Voltar à Central","central","secondary")+'</div>';
 }
 function responseItem(){
  if(!session.response)return null;
@@ -675,7 +676,7 @@ async function saveSquad(){
 }
 function editorialItems(){
  // The factual array is never mutated. Re-publishing replaces the same stable ID.
- const all=[...data.editorial.items,data.flow.analysis];
+ const all=[...data.editorial.items.filter(x=>!session.response||x.id!==data.flow.question_id),data.flow.analysis];
  if(session.response)all.push(responseItem());
  return [...handoffData().feed.filter(x=>!x.private),...squadData().feed,...marketData().feed,...cycleItems(),...(data.editorial.qwen_items||[]),...laterEditorial(),...[r16Fact(),r16ResponseItem()||r16Question()].filter(Boolean),...storyReactions(),...storyFeedItems(),...all];
 }
@@ -689,6 +690,7 @@ function spotlight(){
 }
 function continuationSteps(){
  const m=r16Match(),e=storyModel?.active?.[0];
+ if((fileConflict||memoryConflict||memoryDirty)&&!filePending)return {label:"Conferir memória narrativa",route:"bastidores",detail:"Há alterações sem confirmação. Confira o diário antes de publicar novas declarações.",steps:[["Memória","Conferir diário","bastidores",false],["Importar","Disponível separadamente","importacoes",false]]};
  const latest=laterMatches().at(-1),next=nextPreparation();
  if(latest&&!storySuspended){
    const answered=!!laterResponse(latest);
@@ -703,6 +705,15 @@ function continuationSteps(){
  if(e?.status==="open")return {label:"Decidir em bastidores",route:"bastidores",detail:"Escolha uma resposta para a pauta atual.",steps};
  return {label:next[0],route:next[1],detail:next[2],steps};
 }
+function continueCareerLink(){
+ const step=continuationSteps();
+ return step?link(step.label,step.route):link("Preparar próximo jogo","preparacao");
+}
+function memoryQuickStatus(){
+ const active=storyPersist&&!storySuspended&&!memoryDirty&&!fileConflict&&!memoryConflict&&!filePending;
+ return '<div class="beta-memory"><span>'+badge(memoryState(),active?"applied":"pending")+'</span>'+
+ (active?'<small>Decisões e coletivas guardadas'+(fileActive?' no diário local.':' neste navegador.')+'</small>':link("Conferir memória narrativa","bastidores","secondary small"))+'</div>';
+}
 function journey(){
  const newer=continuationSteps();
  const go=newer?[newer.label,newer.route]:spotlight(), o=data.flow.ocr;
@@ -712,7 +723,7 @@ function journey(){
   ["Pré-jogo R16",partial()?"Captura lida":session.plan?"Plano na narrativa":"Agenda a confirmar",partial()?"partidas/r16":"partidas",!!partial()||!!session.plan],
   ["Capturas R16",o.files.length+"/6 • "+(o.status==="candidates"?"revisar candidatos":o.status==="visual_review"?"revisão visual":o.status==="partial_review"?"prévia parcial":"sem resultado"),partial()?"partidas/r16":"partidas",false]
  ];
- return '<section class="panel journey"><div class="panel-title"><div><h2>Continuidade da carreira</h2><p class="card-subtitle">'+text(newer?.detail||"Avance a experiência sem aplicar partidas ao motor.")+'</p></div>'+link(go[0],go[1])+'</div><div class="journey-steps">'+steps.map(([label,state,target,done])=>'<a href="#'+target+'" class="journey-step '+(done?"done":"")+'"><span class="step-dot" aria-hidden="true"></span><strong>'+text(label)+'</strong><small>'+text(state)+'</small></a>').join("")+'</div></section>';
+ return '<section class="panel journey"><div class="panel-title"><div><h2>Continuidade da carreira</h2><p class="card-subtitle">'+text(newer?.detail||"Avance a experiência sem aplicar partidas ao motor.")+'</p></div>'+link(go[0],go[1])+'</div><div class="journey-steps">'+steps.map(([label,state,target,done])=>'<a href="#'+target+'" class="journey-step '+(done?"done":"")+'"><span class="step-dot" aria-hidden="true"></span><strong>'+text(label)+'</strong><small>'+text(state)+'</small></a>').join("")+'</div>'+memoryQuickStatus()+'</section>';
 }
 const partial=()=>data?.flow?.ocr?.partial||null;
 let reviewSession={sha:null,decisions:{},actions:0};
@@ -857,7 +868,7 @@ function mainView(){
  const files=latest?latest.files:data.flow.ocr.files, coverRole=["01_central","04_estatisticas","05_notas"].find(role=>files?.some(f=>f.role===role));
  const image=coverRole?(latest?"/carreira-evidencias/"+latest.batch+"/":"/r16-evidencias/")+coverRole:null;
  const cover=globalThis.MLUMatchday?.cover(match,"Última partida · prévia OCR",image,latest?"#"+batchRoute(latest):"#partidas/r16")||"";
- return cover+(match?latestStandings(latest,p,s)+journey():'')+(match?'<details class="panel hub-support"><summary>Revisões anteriores e diagnóstico</summary>':'')+'<div class="two-col hero-grid">'+
+ return cover+(match?journey()+latestStandings(latest,p,s):'')+(match?'<details class="panel hub-support"><summary>Revisões anteriores e diagnóstico</summary>':'')+'<div class="two-col hero-grid">'+
  '<section class="panel result-hero" aria-label="Resultado da R15 em revisão"><div class="hero-top"><span class="match-label">RODADA '+r.round+' / FIM DE JOGO</span>'+badge("EM REVISÃO","pending neutral")+'</div><h2>Inter empata em casa</h2><div class="score numeric" aria-label="Placar '+text(score(r))+'">'+text(score(r))+'</div><div class="match-teams">'+text(r.home)+' × '+text(r.away)+'</div><div class="match-date">'+date(r.date)+'  •  resultado confirmado pelos prints</div><div class="hero-foot">'+link("Revisar partida","partidas/r15")+'<span class="mvp-inline">MVP &nbsp; '+text(r.mvp.name)+' &nbsp; '+num(r.mvp.rating,1)+'</span></div></section>'+
  (p?r16Hero(p,true):'<section class="panel next-hero" aria-label="Próximo jogo"><div class="panel-title"><h2>Próximo jogo</h2>'+badge("FORA DE CASA","away")+'</div><div class="next-name">'+text(n.home)+'</div><div class="next-opponent">× '+text(n.away)+'</div><p class="next-time">'+date(n.date)+'  •  '+text(n.time.replace(":00","h"))+'  •  Rodada '+n.round+'</p><p class="next-note">Agenda R15; confirmar na Central da R16.</p>'+link("Ver pré-jogo","partidas")+'</section>')+'</div>'+
  (match?'</details>':latestStandings(latest,p,s)+journey())+
@@ -1005,7 +1016,7 @@ function normalizedRoute(){
 function render(){
  if(!data)return;
  route=normalizedRoute();
- if(route==="importacoes"){header("Importações","Capturas reais · diagnóstico separado · sem commit.","partidas");view.innerHTML=importsView();void refreshQueue();}
+ if(route==="importacoes"){header("Importações","Capturas reais · diagnóstico separado · sem commit.","importacoes");view.innerHTML=importsView();void refreshQueue();}
  else if(route.includes("/lote/")){
    const m=laterByBatch(route.split("/").at(-1));const collective=route.startsWith("coletiva");
    header(m?(collective?"Coletiva da Rodada ":"Revisão da Rodada ")+m.round:"Lote indisponível","Prévia OCR · sandbox",collective?"imprensa":"partidas");
@@ -1097,8 +1108,8 @@ document.addEventListener("click",e=>{
  if(btn.id==="close-modal"){modal.close();return}
  if(btn.id==="integrity-link"){viewIntegrity();return}
  if(!data)return;
- if(filePending)return;
- if(fileConflict&&btn.id!=="cancel-discard")return;
+ const memoryMutation=btn.dataset.storyEvent||btn.dataset.focus||btn.dataset.r16Statement!==undefined||["file-memory","retry-file-memory","verify-file-memory","disable-file-memory","story-memory","legacy-memory","discard-memory","publish-next","withdraw-next","publish-r16","withdraw-r16","publish-answer","withdraw-answer","defer-answer","save-plan","clear-plan"].includes(btn.id);
+ if(memoryMutation&&(filePending||fileConflict))return;
  if(btn.id==="file-memory"||btn.id==="retry-file-memory"){activateFileMemory();return}
  if(btn.id==="verify-file-memory"){void verifyFileMemory();return}
  if(btn.id==="disable-file-memory"){void writeFileMemory(null,"disable");return}
@@ -1143,7 +1154,7 @@ document.addEventListener("click",e=>{
    }
  }
  if(btn.hasAttribute("data-evidence")){evidenceModal(Number(btn.dataset.evidence));return}
- if(btn.dataset.filter==="feed"&&["all","fact","analysis","editorial_proposal","session_response","storylet","torcida"].includes(btn.dataset.value)){feedFilter=btn.dataset.value;render();document.querySelector('[data-filter="feed"][data-value="'+feedFilter+'"]')?.focus();return}
+ if(btn.dataset.filter==="feed"&&["all","fact","analysis","editorial_proposal","session_response","storylet","torcida","diretoria","mercado","elenco"].includes(btn.dataset.value)){feedFilter=btn.dataset.value;render();document.querySelector('[data-filter="feed"][data-value="'+feedFilter+'"]')?.focus();return}
  if(btn.dataset.filter==="history"&&["all","applied","review"].includes(btn.dataset.value)){historyFilter=btn.dataset.value;render();document.querySelector('[data-filter="history"][data-value="'+historyFilter+'"]')?.focus();return}
  if(btn.id==="preview-answer"&&draft.trim()){preview=draft.trim();render();$("#draft-preview")?.focus();return}
  if(btn.id==="clear-answer"){draft="";preview=null;notice="Rascunho limpo; a publicação anterior, se houver, continua no feed.";render();$("#answer")?.focus();return}
