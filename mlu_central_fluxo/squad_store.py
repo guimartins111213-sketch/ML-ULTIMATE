@@ -148,11 +148,11 @@ def project(journal,market,refs):
                     if episode:feed.append(card(ob,"Pauta de titularidade suspensa: "+p["player"],"Há impedimento registrado no período; não se atribui a ausência a escolha técnica.","storylet",True,":paused",eventId="squad:"+episode["id"]))
                     streak=[];episode=None
             if episode and p["membership"]!="departed" and not p["injury"] and not p["suspension"]:
-                pending.append({"player":p["player"],"title":"Acompanhamento de titularidade","text":f"{len(streak)} registros sem titularidade; aguardar nova evidência de titularidade. Pauta fictícia.", "since":episode["date"]})
+                pending.append({"player":p["player"],"title":"Acompanhamento de titularidade","text":f"{len(streak)} registros sem titularidade; aguardar nova evidência de titularidade. Pauta fictícia.", "since":episode["date"],"episode":episode["id"]})
         if p["vacancy"]:
             e=p["vacancy"];others=[q for q in people.values() if q is not p and q["membership"]=="member" and q["position"] and identity(q["position"])==identity(p["position"])]
             if not others:
-                pending.append({"player":p["player"],"title":"Reavaliar reposição","text":"Saída efetiva de jogador com posição informada ("+p["position"]+"). Nenhum outro perfil registrado na mesma posição; cobertura real não verificada.","since":e["date"]})
+                pending.append({"player":p["player"],"title":"Reavaliar reposição","text":"Saída efetiva de jogador com posição informada ("+p["position"]+"). Nenhum outro perfil registrado na mesma posição; cobertura real não verificada.","since":e["date"],"episode":e["id"]})
                 feed.append(card(e,"Diretoria acompanha reposição após saída de "+p["player"],"Pauta simulada sobre a posição "+p["position"]+"; não comprova carência no elenco.","storylet",True,":vacancy",phase="board_squad"))
     # A current position group can generate one discussion when two registered players
     # each have observed starts. It is not an assertion of a dispute or of a depth chart.

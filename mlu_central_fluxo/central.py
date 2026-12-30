@@ -22,6 +22,7 @@ import partial_view
 import narrative_store
 import market_store
 import squad_store
+import career_handoff
 import calendar_store
 import evidence_intake
 import evidence_projection
@@ -323,6 +324,8 @@ def handler_factory(base, port, file_manifest):
                     except (ValueError,TypeError,KeyError,IndexError) as exc:r["observations"]={"observations":[],"review":[{"round":"—","reason":"Projeção indisponível: "+str(exc)}]}
                     try:r["squad"]=squad_projection(base,r)
                     except (ValueError,OSError,TypeError,KeyError) as exc:r["squad"]={"error":str(exc),"players":[],"matches":[],"feed":[],"pending":[]}
+                    try:r["handoff"]=career_handoff.project(career_handoff.read(base,r),r)
+                    except (ValueError,OSError,TypeError,KeyError) as exc:r["handoff"]={"error":str(exc),"cases":[],"feed":[],"availability":[],"windows":[]}
                     self.send_payload(200,json.dumps(r,ensure_ascii=False,allow_nan=False).encode(),"application/json; charset=utf-8",head)
                 elif path=="/api/importacao/status":
                     manifest_files(base)
@@ -378,6 +381,7 @@ def handler_factory(base, port, file_manifest):
                 return self.import_operation()
             if self.path=="/api/market":return self.market_operation()
             if self.path=="/api/squad":return self.squad_operation()
+            if self.path=="/api/handoff":return self.handoff_operation()
             if self.path=="/api/calendar":return self.calendar_operation()
             if self.path=="/api/aux-ocr":return self.aux_operation()
             if self.path!="/api/narrative-memory":return self.blocked()
@@ -431,6 +435,27 @@ def handler_factory(base, port, file_manifest):
                 r=squad_projection(base,view)
                 self.send_payload(200,json.dumps(r,ensure_ascii=False).encode(),"application/json; charset=utf-8")
             except squad_store.Conflict as exc:
+                self.send_payload(409,json.dumps({"error":str(exc),"conflict":True},ensure_ascii=False).encode(),"application/json; charset=utf-8")
+            except (ValueError,OSError,TypeError,KeyError,OverflowError) as exc:
+                self.send_payload(400,json.dumps({"error":str(exc)},ensure_ascii=False).encode(),"application/json; charset=utf-8")
+        def handoff_operation(self):
+            try:
+                host=self.headers.get("Host")
+                require(host in (f"127.0.0.1:{port}",f"localhost:{port}") and self.headers.get("Origin")=="http://"+host and self.headers.get("Sec-Fetch-Site")!="cross-site" and self.headers.get("X-MLU-Handoff")=="1","Origem recusada.")
+                require(self.headers.get("Content-Type","").split(";")[0]=="application/json" and not self.headers.get("Transfer-Encoding"),"Formato recusado.")
+                n=int(self.headers.get("Content-Length","0"));require(0<n<=12000,"Tamanho inválido.")
+                self.connection.settimeout(5);raw=self.rfile.read(n);require(len(raw)==n,"Envio incompleto.")
+                obj=unpack(raw);require(type(obj) is dict and set(obj)=={"expected","case","choice"},"Operação inválida.")
+                manifest_files(base);view=project_reference(base)
+                require(view["integrity"]["mode"]=="lab_verified","Registro permitido apenas no laboratório verificado.")
+                view["market"]=market_projection(base,view)
+                view["squad"]=squad_projection(base,view)
+                view["calendar"]=calendar_store.project(calendar_store.read(base,view),calendar_store.known_matches(view))
+                career_handoff.append(base,view,obj["expected"],obj["case"],obj["choice"])
+                local_protections(base)
+                r=career_handoff.project(career_handoff.read(base,view),view)
+                self.send_payload(200,json.dumps(r,ensure_ascii=False).encode(),"application/json; charset=utf-8")
+            except career_handoff.Conflict as exc:
                 self.send_payload(409,json.dumps({"error":str(exc),"conflict":True},ensure_ascii=False).encode(),"application/json; charset=utf-8")
             except (ValueError,OSError,TypeError,KeyError,OverflowError) as exc:
                 self.send_payload(400,json.dumps({"error":str(exc)},ensure_ascii=False).encode(),"application/json; charset=utf-8")
