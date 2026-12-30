@@ -20,6 +20,7 @@ from urllib.parse import urlsplit
 import webbrowser
 import partial_view
 import narrative_store
+import market_store
 import continuity
 import capture_inbox
 import server_replay
@@ -269,6 +270,14 @@ def check(base=BASE):
 MIMES={".html":"text/html; charset=utf-8",".js":"text/javascript; charset=utf-8",".css":"text/css; charset=utf-8",
        ".webp":"image/webp",".ttf":"font/ttf",".txt":"text/plain; charset=utf-8"}
 
+def market_projection(base,view):
+    dates=[m["date"] for m in [*view["factual"]["history"],view["factual"]["pending_match"],*view["flow"]["continuous"]["matches"]]]
+    partial=view["flow"]["ocr"].get("partial")
+    if partial and partial.get("identity_ok") and partial.get("score"):dates.append(partial["context"]["date"])
+    journal=market_store.read(base,view)
+    dates.extend(r["date"] for r in journal["rows"])
+    return market_store.project(journal,max(dates))
+
 def handler_factory(base, port, file_manifest):
     worker=capture_inbox.Worker(base,sys.modules[__name__])
     routes={"/matchday.js":base/"web/matchday.js","/matchday.css":base/"web/matchday.css","/":base/"web/index.html","/index.html":base/"web/index.html","/app.css":base/"web/app.css","/app.js":base/"web/app.js","/storylets.js":base/"web/storylets.js","/narrative_memory.js":base/"web/narrative_memory.js"}
@@ -299,6 +308,8 @@ def handler_factory(base, port, file_manifest):
                 if path=="/api/career":
                     manifest_files(base)
                     r=project_reference(base)
+                    try:r["market"]=market_projection(base,r)
+                    except (ValueError,OSError,TypeError,KeyError) as exc:r["market"]={"error":str(exc),"rows":[],"latest":[],"feed":[],"pending":[]}
                     self.send_payload(200,json.dumps(r,ensure_ascii=False,allow_nan=False).encode(),"application/json; charset=utf-8",head)
                 elif path=="/api/importacao/status":
                     manifest_files(base)
@@ -352,6 +363,7 @@ def handler_factory(base, port, file_manifest):
         def do_POST(self):
             if self.path in ("/api/importacao/capturas","/api/importacao/processar","/api/importacao/revisao"):
                 return self.import_operation()
+            if self.path=="/api/market":return self.market_operation()
             if self.path!="/api/narrative-memory":return self.blocked()
             try:
                 host=self.headers.get("Host")
@@ -368,6 +380,24 @@ def handler_factory(base, port, file_manifest):
             except narrative_store.Conflict as exc:
                 self.send_payload(409,json.dumps({"error":str(exc),"conflict":True},ensure_ascii=False).encode(),"application/json; charset=utf-8")
             except (OSError,ValueError,TypeError,KeyError,OverflowError) as exc:
+                self.send_payload(400,json.dumps({"error":str(exc)},ensure_ascii=False).encode(),"application/json; charset=utf-8")
+        def market_operation(self):
+            try:
+                host=self.headers.get("Host")
+                require(host in (f"127.0.0.1:{port}",f"localhost:{port}") and self.headers.get("Origin")=="http://"+host and self.headers.get("Sec-Fetch-Site")!="cross-site" and self.headers.get("X-MLU-Market")=="1","Origem recusada.")
+                require(self.headers.get("Content-Type","").split(";")[0]=="application/json" and not self.headers.get("Transfer-Encoding"),"Formato recusado.")
+                n=int(self.headers.get("Content-Length","0"));require(0<n<=12000,"Tamanho inválido.")
+                self.connection.settimeout(5);raw=self.rfile.read(n);require(len(raw)==n,"Envio incompleto.")
+                obj=unpack(raw);require(type(obj) is dict and set(obj)=={"expected","deal","row"},"Operação inválida.")
+                manifest_files(base);view=project_reference(base)
+                require(view["integrity"]["mode"]=="lab_verified","Registro permitido apenas no laboratório verificado.")
+                market_store.append(base,view,obj["expected"],obj["deal"],obj["row"])
+                local_protections(base)
+                r=market_projection(base,view)
+                self.send_payload(200,json.dumps(r,ensure_ascii=False).encode(),"application/json; charset=utf-8")
+            except market_store.Conflict as exc:
+                self.send_payload(409,json.dumps({"error":str(exc),"conflict":True},ensure_ascii=False).encode(),"application/json; charset=utf-8")
+            except (ValueError,OSError,TypeError,KeyError,OverflowError) as exc:
                 self.send_payload(400,json.dumps({"error":str(exc)},ensure_ascii=False).encode(),"application/json; charset=utf-8")
         def import_operation(self):
             try:

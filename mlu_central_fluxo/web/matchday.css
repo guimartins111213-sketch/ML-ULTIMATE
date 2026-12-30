@@ -58,3 +58,8 @@
 .editorial-status{display:inline-block;font-size:.78rem;font-weight:700;padding:.35rem .6rem;border:1px solid var(--event-accent,#8ccfb6);border-radius:5px;color:var(--event-accent,#8ccfb6);margin:.2rem 0 .6rem}
 .editorial-card .hub-evidence img{max-height:240px}
 @media(max-width:480px){.editorial-masthead{align-items:flex-start}.editorial-card .hub-evidence img{max-height:180px}.editorial-quote{font-size:1.02rem}}
+
+/* Mercado usa a mesma superfície editorial e campos legíveis no celular. */
+.market-fields label,.panel:has(#market-deal)>label{display:grid;gap:.35rem;color:#dce6e5}
+.market-fields input,.market-fields select,#market-deal{width:100%;min-width:0;background:#121a21;color:#f2f5f5;border:1px solid #46565b;border-radius:6px;padding:.65rem}
+.market-fields{margin:.85rem 0}

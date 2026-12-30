@@ -127,13 +127,14 @@
         (/response/.test(row.class || "") ? 9 : 0) + (active(row) ? 12 : 0) -
         Math.min(45, age(row) * 2) - (state(row) === "expired" ? 20 : 0);
     };
-    const ranked = rows.filter(r => age(r) <= 21 || active(r)).sort((a,b) => priority(b)-priority(a));
+    const ranked = rows.filter(r => r.marketLatest !== false && (age(r) <= 21 || active(r))).sort((a,b) => priority(b)-priority(a));
     const titles = new Set(), subjects = new Set(), categories = new Set(), chosen = [];
     const subject = r => {
       const k=kind(r);
       // A factual match card and its accompanying analysis share the same subject.
       if (["match","news"].includes(k)) return "match:"+(r.match_id || r.batch || r.date);
       if (r.eventId || r.story?.id) return "event:"+(r.eventId || r.story.id);
+      if (r.marketDeal) return k+":"+r.marketDeal;
       return k+":"+(r.matchId || r.match_id || r.batch || r.date);
     };
     // First give distinct voices space, then fill any spare slots.
