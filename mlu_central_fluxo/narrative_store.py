@@ -10,7 +10,10 @@ import tempfile
 import threading
 import server_replay
 
-LIMIT = 120_000
+# Keep V2 unchanged on disk; size budget protects the local HTTP/read boundary.
+# References and records are limited by the actual career, not a fixed match count.
+LIMIT = 8_000_000
+ENVELOPE_LIMIT = 64_000_000
 FOLDER = "mlu_sandbox_narrativa"
 FILE = "diario_c_v2.json"
 LOCK = threading.RLock()
@@ -32,11 +35,11 @@ def safe_dir(path):
     for p in reversed((path,*path.parents)):
         s=p.lstat()
         require(stat.S_ISDIR(s.st_mode) and not stat.S_ISLNK(s.st_mode) and not getattr(s,"st_file_attributes",0)&0x400,"Pasta do diário insegura.")
-def read_file(path):
+def read_file(path,limit=1_000_000):
     s=path.lstat()
     require(stat.S_ISREG(s.st_mode) and s.st_nlink==1 and not getattr(s,"st_file_attributes",0)&0x400,"Arquivo de diário inseguro.")
-    with path.open("rb") as f: b=f.read(1_000_001)
-    require(len(b)<=1_000_000,"Diário acima do limite.")
+    with path.open("rb") as f: b=f.read(limit+1)
+    require(len(b)<=limit,"Diário acima do limite.")
     return b
 
 def hash_bytes(b): return hashlib.sha256(b).hexdigest()
@@ -49,7 +52,7 @@ def read(base):
     if not folder.exists() and not folder.is_symlink(): return {"revision":None,"raw":None}
     safe_dir(folder)
     if not path.exists() and not path.is_symlink(): return {"revision":None,"raw":None}
-    b=read_file(path)
+    b=read_file(path,ENVELOPE_LIMIT)
     obj=strict_json(b.decode("utf-8"))
     require(type(obj) is dict and set(obj)=={"raw"} and (obj["raw"] is None or isinstance(obj["raw"],str) and len(obj["raw"])<=LIMIT),"Envelope de diário inválido.")
     return {"revision":hash_bytes(b),"raw":obj["raw"]}
@@ -72,7 +75,7 @@ def validate(raw, view, base=server_replay.ROOT):
     require(exact(b,["schema","scope","refs","journal","entries"]) and b["schema"]=="MLU_NARRATIVE_V2" and b["scope"]==scope,"Base do diário incompatível.")
     require(b["refs"]==refs,"Referências do diário divergentes das fontes atuais.")
     ids={a[0] for a in refs};j=b["journal"]
-    require(exact(j,["version","start","decisions"]) and type(j["version"]) is int and j["version"]==1 and j["start"] in ids and type(j["decisions"]) is list and len(j["decisions"])<=256,"Diário de decisões inválido.")
+    require(exact(j,["version","start","decisions"]) and type(j["version"]) is int and j["version"]==1 and j["start"] in ids and type(j["decisions"]) is list and len(j["decisions"])<=len(ids),"Diário de decisões inválido.")
     seen=set()
     for d in j["decisions"]:
         require(exact(d,["event","choice","match","cycle"]) and all(isinstance(d[k],str) and re.fullmatch(r"[a-zA-Z0-9_.:-]{1,150}",d[k]) for k in ("event","choice","match")) and d["match"] in ids and type(d["cycle"]) is int and d["cycle"]>=1,"Decisão inválida.")
@@ -84,7 +87,7 @@ def validate(raw, view, base=server_replay.ROOT):
         require(a is None or (exact(a,["match","text"]) and match is not None and a["match"]==match and clean(a["text"],limit,True)),"Coletiva incompatível.")
     extra=e.get("responsesNext",[])
     more_ids={m["match_id"] for m in more}
-    require(type(extra) is list and len(extra)<=64,"Coletivas contínuas inválidas.")
+    require(type(extra) is list and len(extra)<=len(more_ids),"Coletivas contínuas inválidas.")
     seen_next=set()
     for a in extra:
         require(exact(a,["match","text"]) and isinstance(a["match"],str) and a["match"] in more_ids and clean(a["text"],1000,True) and a["match"] not in seen_next,"Coletiva contínua incompatível ou duplicada.")
@@ -105,7 +108,7 @@ def write(base, expected, raw, view):
         folder,path=paths(base)
         folder.mkdir(exist_ok=True);safe_dir(folder)
         blob=json.dumps({"raw":raw},ensure_ascii=True,separators=(",",":")).encode("utf-8")
-        require(len(blob)<=1_000_000,"Diário acima do limite.")
+        require(len(blob)<=ENVELOPE_LIMIT,"Diário acima do limite.")
         fd,tmp=tempfile.mkstemp(prefix=".diario_",suffix=".tmp",dir=folder)
         try:
             with os.fdopen(fd,"wb") as out:

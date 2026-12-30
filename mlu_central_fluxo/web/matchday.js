@@ -184,7 +184,7 @@
     return chosen;
   }
   // Role availability is authoritative; no invented image for a simulated scene.
-  function evidenceRole(row, files) {
+  function evidenceRole(row, files, excluded = []) {
     if (!["match","news"].includes(kind(row))) return null;
     const available=new Set((files || []).map(x => x.role));
     // Disclaimers about standings are not a reason to show a standings screen.
@@ -194,7 +194,20 @@
       : /MVP|notas|destaque/i.test(content)
         ? ["05_notas","04_estatisticas","06_classificacao","01_central"]
         : ["04_estatisticas","01_central","05_notas","06_classificacao"];
-    return order.find(role => available.has(role)) || null;
+    return order.find(role => available.has(role) && !excluded.includes(role)) || null;
+  }
+  // Stable visual formats; abstract motifs are editorial graphics, not scene images.
+  function format(row) {
+    if (row.private) return "private";
+    if (row.historical) return "archive";
+    if (row.squadSource || row.marketSource) return "record";
+    const k=kind(row);
+    return k==="press" && /response/.test(row.class||"") ? "quote" :
+      ({match:"match",news:"report",press:"interview",fans:"voices",board:"bulletin",goal:"commitment",market:"transfer",backstage:"internal"}[k]||"report");
+  }
+  function page(rows, index, size=24) {
+    const pages=Math.max(1,Math.ceil(rows.length/size)), current=Math.max(0,Math.min(pages-1,Number.isInteger(index)?index:0));
+    return {rows:rows.slice(current*size,(current+1)*size),current,pages,total:rows.length};
   }
   function commitment(event) {
     const c = event?.commitment;
@@ -215,7 +228,7 @@
       return '<div class="md-indicator"><div><strong>'+escape(v.label)+'</strong><span class="md-trend '+(diff>0?"positive":diff<0?"negative":"neutral")+'">'+trend+'</span></div><div class="md-indicator-value"><b>'+signed(projected)+'</b><small>Δ '+signed(d)+' vs. base</small></div><meter min="-5" max="5" value="'+projected+'" aria-label="'+escape(v.label)+' simulado"></meter></div>';
     }).join("")+'</div>';
   }
-  const api = Object.freeze({escape, chronology, cover, editorial, groups, kind, desk, highlights, evidenceRole, commitment, indicators});
+  const api = Object.freeze({escape, chronology, cover, editorial, groups, kind, desk, highlights, evidenceRole, format, page, commitment, indicators});
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.MLUMatchday = api;
 })(globalThis);

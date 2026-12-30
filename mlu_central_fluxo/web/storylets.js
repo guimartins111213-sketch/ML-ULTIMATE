@@ -5,7 +5,7 @@
  if(typeof module==="object"&&module.exports)module.exports=api;else root.MLUStory=api;
 })(typeof globalThis!=="undefined"?globalThis:this,function(){
  "use strict";
- const VERSION=1, DAY=86400000, MAX_RECORDS=256;
+ const VERSION=1, DAY=86400000;
  const norm=x=>String(x??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]/g,"");
  const integer=x=>Number.isInteger(x)&&x>=0&&x<=99;
  const day=x=>typeof x==="string"&&/^\d{4}-\d\d-\d\d$/.test(x)&&Number.isFinite(Date.parse(x))&&new Date(Date.parse(x)).toISOString().slice(0,10)===x?Date.parse(x)/DAY:null;
@@ -121,7 +121,7 @@
  const byId=id=>CATALOG.find(c=>c.id===id);
  function fresh(matches){return {version:VERSION,start:matches.at(-1)?.id||null,decisions:[]}}
  function validateJournal(j,matches){
-   if(!j||j.version!==VERSION||!Array.isArray(j.decisions)||j.decisions.length>MAX_RECORDS||!matches.some(m=>m.id===j.start))return null;
+   if(!j||j.version!==VERSION||!Array.isArray(j.decisions)||j.decisions.length>matches.length||!matches.some(m=>m.id===j.start))return null;
    const seen=new Set(),valid=[];
    for(const a of j.decisions){
      if(!a||!keyOk(a.event)||!keyOk(a.choice)||!keyOk(a.match)||!Number.isInteger(a.cycle)||a.cycle<1||!matches.some(m=>m.id===a.match))return null;
@@ -254,7 +254,7 @@
  }
  function decide(matches,journal,eventId,choiceId,career){
    const model=replay(matches,journal,career),e=model.active.find(x=>x.id===eventId&&x.status==="open");
-   if(!e||!e.choices.some(x=>x.id===choiceId)||!model.latest||model.invalidDecisions||model.journal.decisions.length>=MAX_RECORDS)return null;
+   if(!e||!e.choices.some(x=>x.id===choiceId)||!model.latest||model.invalidDecisions||model.journal.decisions.length>=matches.length)return null;
    const next={...model.journal,decisions:[...model.journal.decisions,{event:e.id,choice:choiceId,match:model.latest.id,cycle:e.cycle}]};
    const after=replay(matches,next,career);return after.invalidDecisions?null:next;
  }

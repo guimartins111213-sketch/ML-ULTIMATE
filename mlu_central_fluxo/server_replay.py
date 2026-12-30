@@ -3,7 +3,7 @@ import functools,json,shutil,subprocess
 from pathlib import Path
 ROOT=Path(__file__).resolve().parent
 
-@functools.lru_cache(maxsize=16)
+@functools.lru_cache(maxsize=4)
 def _run(base,payload):
     node=shutil.which("node")
     if not node:raise ValueError("Node.js indisponível: nenhuma nova memória será gravada sem validação do replay.")

@@ -26,13 +26,13 @@ check("recarregar sem gerar nova reação ou nova decisão",()=>{
 check("avanço real R15→R16 preserva a decisão e reabre o critério",()=>{
  const decoded=unpack(raw,c16,observed);assert.equal(decoded.status,"ok");
  const replay=S.replay(observed,decoded.journal,career);assert.equal(replay.active[0].id,id);assert.equal(replay.active[0].status,"open");assert.equal(replay.active[0].cycle,2);
- assert.equal(S.reactions(replay).length,1);
+ const re=S.reactions(replay);assert.equal(re.length,2);assert.equal(re.filter(r=>r.decisionId).length,1);assert.equal(re.filter(r=>r.matchId===r16.id&&!r.decisionId).length,1);assert.equal(new Set(re.map(r=>r.id)).size,2);
 });
 const e16={...entries,response16:{match:c16.r16,text:"Vamos avaliar o desempenho com calma antes de tomar decisões."}};
 const chosen16=S.decide(observed,choice,id,"stability",career),raw16=M.encode(c16,chosen16,e16,observed,S,career);
 check("coletiva real escolhida pelo usuário na R16 persiste em referência de teste",()=>{
  const restored=unpack(raw16,c16,observed);assert.equal(restored.status,"ok");assert.equal(restored.entries.response16.text,e16.response16.text);assert.equal(restored.journal.decisions.length,2);
- const re=S.reactions(S.replay(observed,restored.journal,career));assert.equal(re.length,2);assert.equal(new Set(re.map(x=>x.id)).size,2);
+ const re=S.reactions(S.replay(observed,restored.journal,career));assert.equal(re.length,3);assert.equal(re.filter(r=>r.decisionId).length,2);assert.equal(new Set(re.map(x=>x.id)).size,3);
 });
 check("fonte R16 ausente suspende sem transformar diário em fato",()=>{assert.equal(unpack(raw16).status,"unavailable")});
 check("identidade da fonte alterada suspende",()=>{
@@ -43,7 +43,7 @@ check("base/temporada ou modo divergente não restaura",()=>{
  const other=structuredClone(c16);other.scope[4]="outro_modo";assert.equal(unpack(raw16,other,observed).status,"unavailable")
 });
 check("conteúdo inválido não é aceito",()=>{
- for(const bad of ["", "{", "{}", "x".repeat(120001)])assert.equal(unpack(bad).status,"invalid");
+ for(const bad of ["", "{", "{}", "x".repeat(8000001)])assert.equal(unpack(bad).status,"invalid");
  const tamper=JSON.parse(raw);tamper.extra={score:9};assert.equal(unpack(JSON.stringify(tamper)).status,"invalid");
 });
 check("coletiva R16 não autorizada pelas referências recusada",()=>{

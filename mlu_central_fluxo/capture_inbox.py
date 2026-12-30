@@ -49,7 +49,7 @@ def read_frame(stream,n,C):
     meta=C.unpack(take(h))
     require(type(meta) is dict and set(meta)=={"target","files"} and isinstance(meta["files"],list) and 1<=len(meta["files"])<=6,"Cabeçalho de capturas inválido.")
     target=meta["target"]
-    require(target is None or isinstance(target,str) and re.fullmatch(r"[0-9]{3}",target),"Lote inválido.")
+    require(target is None or isinstance(target,str) and re.fullmatch(Q.BATCH_PATTERN,target),"Lote inválido.")
     seen=set();files={}
     remaining=n-4-h
     for f in meta["files"]:
@@ -60,8 +60,8 @@ def read_frame(stream,n,C):
     return target,files
 
 def current_dirs(root,C):
-    names=sorted(p.name for p in root.iterdir() if re.fullmatch(r"[0-9]{3}",p.name))
-    require(len(names)<=Q.MAX_BATCHES and names==[f"{i:03d}" for i in range(1,len(names)+1)],"Numeração dos lotes não está contínua.")
+    names=Q.batch_names(root)
+    require(names==[f"{i:03d}" for i in range(1,len(names)+1)],"Numeração dos lotes não está contínua.")
     return {name:Q.inventory(root/name,C) for name in names}
 
 def ingest(base,C,target,files):
@@ -110,7 +110,6 @@ def ingest(base,C,target,files):
                 finally:shutil.rmtree(stage)
                 name=target
             else:
-                require(len(old)<Q.MAX_BATCHES,"Limite de lotes desta temporada atingido.")
                 name=f"{len(old)+1:03d}";folder=root/name
                 stage=Path(tempfile.mkdtemp(prefix=".recebendo_",dir=root))
                 try:
@@ -126,7 +125,7 @@ def ingest(base,C,target,files):
 
 def confirm_review(base,C,body):
     require(type(body) is dict and set(body)=={"batch","report_sha256","confirmed","values"} and body["confirmed"] is True
-            and isinstance(body["batch"],str) and re.fullmatch(r"[0-9]{3}",body["batch"]),"Confirmação inválida.")
+            and isinstance(body["batch"],str) and re.fullmatch(Q.BATCH_PATTERN,body["batch"]),"Confirmação inválida.")
     with LOCK:
         parent,root=root_path(base,C)
         with lock_file(parent/".capturas.lock"):

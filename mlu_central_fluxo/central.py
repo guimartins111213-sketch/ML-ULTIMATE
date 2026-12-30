@@ -357,7 +357,7 @@ def handler_factory(base, port, file_manifest):
                     require(sha(payload)==entry["sha256"],"Captura alterada.")
                     mime={".webp":"image/webp",".png":"image/png",".jpg":"image/jpeg",".jpeg":"image/jpeg"}[f.suffix.lower()]
                     self.send_payload(200,payload,mime,head)
-                elif re.fullmatch(r"/carreira-evidencias/[0-9]{3}/(?:01_central|02_escalacao|03_plano|04_estatisticas|05_notas|06_classificacao)",path):
+                elif re.fullmatch(r"/carreira-evidencias/"+continuity.BATCH_PATTERN+r"/(?:01_central|02_escalacao|03_plano|04_estatisticas|05_notas|06_classificacao)",path):
                     manifest_files(base);v=project_reference(base);batch,role=path.split("/")[-2:]
                     row=next((r for r in v["flow"]["continuous"]["batches"] if r["id"]==batch),None)
                     entry=next((f for f in (row or {}).get("files",[]) if f["role"]==role),None)
@@ -391,7 +391,7 @@ def handler_factory(base, port, file_manifest):
                 host=self.headers.get("Host")
                 require(host in (f"127.0.0.1:{port}",f"localhost:{port}") and self.headers.get("Origin")=="http://"+host and self.headers.get("Sec-Fetch-Site")!="cross-site" and self.headers.get("X-MLU-Memory")=="1","Origem de gravação recusada.")
                 require(self.headers.get("Content-Type","").split(";")[0]=="application/json" and not self.headers.get("Transfer-Encoding"),"Formato de gravação recusado.")
-                n=int(self.headers.get("Content-Length","0"));require(0<n<=1_000_000,"Tamanho de gravação inválido.")
+                n=int(self.headers.get("Content-Length","0"));require(0<n<=narrative_store.ENVELOPE_LIMIT,"Tamanho de gravação inválido.")
                 self.connection.settimeout(5)
                 obj=unpack(self.rfile.read(n))
                 require(type(obj) is dict and set(obj)=={"expected","raw"},"Operação narrativa inválida.")

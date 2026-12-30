@@ -38,3 +38,18 @@ A.equal(md.desk({phase:"reopened",class:"storylet"}).section,"Pauta retomada");
 A.equal(md.desk({class:"market",marketSource:"registro"}).section,"Registro do PES");
 A.equal(md.desk({private:true,class:"storylet"}).name,"Conversa reservada");
 A.equal(md.evidenceRole({...items[1],text:"5 de 9 pontos possíveis; não é a classificação."},files),"04_estatisticas");
+// One image per URL within an edition. Prefer relevant alternatives or no image.
+A.equal(md.evidenceRole(items[1],files,["04_estatisticas"]),"05_notas");
+A.equal(md.evidenceRole(items[1],files,files.map(f=>f.role)),null);
+A.equal(md.format(items[2]),"voices");
+A.equal(md.format(items[3]),"quote");
+A.equal(md.format(items[4]),"bulletin");
+A.equal(md.format({...items[4],private:true}),"private");
+A.equal(md.format({...items[4],historical:true}),"archive");
+A.equal(md.format({class:"market",marketSource:"PES"}),"record");
+const many=Array.from({length:340},(_,i)=>i);
+const pages=Array.from({length:Math.ceil(many.length/24)},(_,i)=>md.page(many,i).rows).flat();
+A.deepEqual(pages,many);
+A.equal(md.page(many,999).current,14);
+A.equal(md.page([],999).pages,1);
+console.log("EDIÇÃO E ARQUIVO OK | imagens sem repetição, formatos distintos, 340 registros acessíveis.");

@@ -10,7 +10,13 @@ import review_core
 FOLDER = "mlu_carreira_sandbox"
 BATCHES = "lotes"
 REPORT = "diagnostico.json"
-MAX_BATCHES = 64
+# Canonical IDs retain the existing 001–999 names and grow without renaming.
+# Twelve digits bound path input, not a season/record quota.
+BATCH_PATTERN = r"(?:[0-9]{3}|[1-9][0-9]{3,11})"
+
+def batch_names(root):
+    return sorted((p.name for p in root.iterdir() if re.fullmatch(BATCH_PATTERN,p.name)), key=int)
+
 CORE = {"01_central", "04_estatisticas", "05_notas"}
 
 def require(ok, message):
@@ -50,13 +56,13 @@ def load(base, C, protections, ocr, expected, forbidden):
     if not root.exists() and not root.is_symlink(): return out
     try:
         C.safe_directory(root)
-        names=sorted(p.name for p in root.iterdir() if re.fullmatch(r"[0-9]{3}",p.name))
-        require(len(names)<=MAX_BATCHES,"Limite de lotes atingido.")
+        names=batch_names(root)
     except (ValueError,OSError) as e:
         out.update(status="blocked",message=str(e));return out
     seen=set(forbidden)|{f["sha256"] for f in ocr.get("files",[])}
     prev=expected["date"]
     anchored=ready_r16(ocr,expected)
+    match_ids=set()
     halted=False
     for i,name in enumerate(names,1):
         row={"id":name,"status":"waiting","files":[]}
@@ -120,7 +126,8 @@ def load(base, C, protections, ocr, expected, forbidden):
             # postponed matches; dates/teams, not an assumed next round, anchor IDs.
             mid=f'{ctx["date"]}_r{ctx["round"]}_{home}_{away}'
             require(len(mid)<=110,"Identidade textual acima do limite.")
-            require(all(m["match_id"]!=mid for m in out["matches"]),"Partida duplicada.")
+            require(mid not in match_ids,"Partida duplicada.")
+            match_ids.add(mid)
             match={"match_id":mid,"round":ctx["round"],"date":ctx["date"],"home":ctx["home"],"away":ctx["away"],
                    "venue":ctx["venue"],"status":"ocr_partial","result":{"final_score":score},
                    "mvp":p["mvp"],"report_sha256":p["report_sha256"],"batch":name,

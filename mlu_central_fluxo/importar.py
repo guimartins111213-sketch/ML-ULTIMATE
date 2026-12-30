@@ -72,7 +72,6 @@ def run_import(args):
     C.require(Q.ready_r16(v["flow"]["ocr"],v["factual"]["next_match"]),"R16 deve continuar disponível antes da importação.")
     q=v["flow"]["continuous"]
     name=q["next_batch"]
-    C.require(int(name)<=Q.MAX_BATCHES,"Limite de lotes atingido.")
     parent=base.parent/Q.FOLDER;create_folder(parent);root=parent/Q.BATCHES;create_folder(root)
     folder=root/name
     if not folder.exists():
@@ -147,7 +146,7 @@ def run_queue(args):
     # Never retries a diagnostic or runs OCR for an already accepted match.
     if args is not None:
         career_cycle.process_pending(C.BASE,C,getattr(args,"qwen",False))
-    for _ in range(Q.MAX_BATCHES):
+    while True:
         v=C.project_reference(C.BASE);q=v["flow"]["continuous"]
         row=next((r for r in q["batches"] if r["id"]==q["next_batch"]),None)
         if not row or row["status"]!="waiting" or not Q.CORE<={f["role"] for f in row["files"]}:

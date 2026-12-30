@@ -68,9 +68,9 @@ def read(base,view):
     if not folder.exists() and not folder.is_symlink():return {"revision":None,"rows":[]}
     safe_dir(folder)
     if not path.exists() and not path.is_symlink():return {"revision":None,"rows":[]}
-    raw=read_file(path);o=strict_json(raw.decode("utf-8"))
+    raw=read_file(path,32_000_000);o=strict_json(raw.decode("utf-8"))
     require(type(o) is dict and set(o)=={"scope","rows"} and o["scope"]==scope(view),"Acompanhamento de outra carreira.")
-    require(type(o["rows"]) is list and len(o["rows"])<=256,"Acompanhamento inválido.")
+    require(type(o["rows"]) is list and len(o["rows"])<=16000,"Acompanhamento inválido.")
     seen=set()
     for r in o["rows"]:
         require(type(r) is dict and {"case","kind","choice","date","title"}<=set(r)<={"case","kind","choice","date","title","answer","actor_id"} and r["kind"] in CHOICES and isinstance(r["case"],str) and re.fullmatch(r["kind"]+r":[a-f0-9]{32}",r["case"]) and r["case"] not in seen and r["choice"] in CHOICES[r["kind"]] and isinstance(r["title"],str) and 0<len(r["title"])<=250,"Decisão inválida.")
@@ -175,10 +175,10 @@ def append(base,view,expected,case,choice,answer=""):
         rows=[*old["rows"],{"case":case,"kind":c["kind"],"choice":choice,"date":observed,"title":c["title"]}]
         if answer:rows[-1]["answer"]=answer
         if c.get("actor"):rows[-1]["actor_id"]=c["actor"]["id"]
-        require(len(rows)<=256,"Limite de decisões alcançado.")
+        require(len(rows)<=16000,"Limite de decisões alcançado.")
         folder=base.parent/"mlu_sandbox_narrativa";folder.mkdir(exist_ok=True);safe_dir(folder)
         raw=json.dumps({"scope":scope(view),"rows":rows},ensure_ascii=False,separators=(",",":")).encode()
-        require(len(raw)<=1_000_000,"Diário acima do limite.")
+        require(len(raw)<=32_000_000,"Diário acima do limite.")
         fd,tmp=tempfile.mkstemp(prefix=".acompanhamento_",dir=folder)
         try:
             with os.fdopen(fd,"wb") as f:f.write(raw);f.flush();os.fsync(f.fileno())

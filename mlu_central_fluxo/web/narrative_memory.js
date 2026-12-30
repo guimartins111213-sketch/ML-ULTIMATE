@@ -2,7 +2,7 @@
    Schema V2 distinto do diário de escolhas V1. Sem I/O neste módulo. */
 (function(root,factory){const api=factory();if(typeof module==="object"&&module.exports)module.exports=api;else root.MLUMemory=api})(typeof globalThis!=="undefined"?globalThis:this,function(){
  "use strict";
- const SCHEMA="MLU_NARRATIVE_V2", LIMIT=120000;
+ const SCHEMA="MLU_NARRATIVE_V2", LIMIT=8000000;
  const obj=x=>x!==null&&typeof x==="object"&&!Array.isArray(x);
  const exact=(x,keys)=>obj(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.prototype.hasOwnProperty.call(x,k));
  const clean=(x,max)=>typeof x==="string"&&x.length<=max&&x.trim()===x;
@@ -27,10 +27,10 @@
    if(e.response16!==null&&(!exact(e.response16,["match","text"])||!c.r16||e.response16.match!==c.r16||!clean(e.response16.text,1000)||!e.response16.text))return false;
    if(e.plan!==null&&(!exact(e.plan,["match","focus","note"])||e.plan.match!==c.plan||!c.focus.includes(e.plan.focus)||!clean(e.plan.note,800)))return false;
    if(e.responsesNext!==undefined){
-     if(!Array.isArray(e.responsesNext)||e.responsesNext.length>64)return false;
-     const seen=new Set();
+     if(!Array.isArray(e.responsesNext)||e.responsesNext.length>(c.nextIds||[]).length)return false;
+     const seen=new Set(), ids=new Set(c.nextIds||[]);
      for(const a of e.responsesNext){
-       if(!exact(a,["match","text"])||!(c.nextIds||[]).includes(a.match)||seen.has(a.match)||!clean(a.text,1000)||!a.text)return false;
+       if(!exact(a,["match","text"])||!ids.has(a.match)||seen.has(a.match)||!clean(a.text,1000)||!a.text)return false;
        seen.add(a.match);
      }
    }
@@ -48,7 +48,7 @@
    if(typeof raw!=="string"||raw.length>LIMIT)return {status:"invalid"};
    let b;try{b=JSON.parse(raw)}catch(_){return {status:"invalid"}}
    if(!exact(b,["schema","scope","refs","journal","entries"])||b.schema!==SCHEMA||!Array.isArray(b.scope)||b.scope.length!==5||
-      !Array.isArray(b.refs)||!b.refs.length||b.refs.length>256||
+      !Array.isArray(b.refs)||!b.refs.length||
       !b.refs.every(r=>Array.isArray(r)&&r.length===2&&r.every(x=>typeof x==="string"&&x.length<=200)))return {status:"invalid"};
    if(!compatible(b,c))return {status:"unavailable"};
    const j=engine.validateJournal(b.journal,matches);

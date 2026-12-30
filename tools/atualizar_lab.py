@@ -32,6 +32,24 @@ def state_hashes(lab):
         out[name]=sha(read(p)) if p.exists() or p.is_symlink() else None
     require(out["career_state.json"]=="69236c2ac01985e508ed1f7c08022427c7aff8f5c47ba22106f46858ea0cff58" and out["sandbox_studio_v2/r15/career_state.json"]==out["career_state.json"] and out["sandbox_studio_v2/r15/r15_studio_v2_draft.json"]=="5386bb5235013c730b113ddefd7a96fdc7707b49cd34029ed1c15dfee7719861","Estado protegido fora da Revisão 4; não modificar.")
     return out
+def downgrade_compatible(lab):
+    """Old builds reject >64 lots/collectives, or large diaries. Refuse *before* undo."""
+    root=lab/"mlu_carreira_sandbox/lotes"
+    message="Rollback para a versão anterior não consegue ler o volume atual. Nenhum arquivo foi alterado; mantenha a versão atual."
+    if root.exists() or root.is_symlink():
+        safe(root,True)
+        require(sum(p.name.isascii() and p.name.isdecimal() for p in root.iterdir())<=64,message)
+    folder=lab/"mlu_sandbox_narrativa"
+    path=folder/"diario_c_v2.json"
+    if path.exists() or path.is_symlink():
+        blob=read(path);require(len(blob)<=1_000_000,message)
+        raw=json.loads(blob).get("raw")
+        if raw is not None:
+            d=json.loads(raw)
+            require(len(raw)<=120_000 and len(d["refs"])<=256 and len(d["journal"]["decisions"])<=256 and len(d["entries"].get("responsesNext",[]))<=64,message)
+    path=folder/"acompanhamento_v1.json"
+    if path.exists() or path.is_symlink():
+        blob=read(path);require(len(blob)<=1_000_000 and len(json.loads(blob).get("rows",[]))<=256,message)
 def snapshot(target):
     code="""import json,central as C
 v=C.project_reference()
@@ -55,7 +73,7 @@ def main():
     repo=Path(__file__).resolve().parents[1]
     source=repo/"mlu_central_fluxo"
     origins=[json.loads(read(repo/"tools"/name)) for name in (
-        "manifest_base.json","manifest_ciclo_712c.json","manifest_ciclo_f420.json","manifest_ciclo_2145.json","manifest_ciclo_bd47.json","manifest_ciclo_7d8d.json","manifest_ciclo_44e3.json","manifest_ciclo_5768.json","manifest_ciclo_e50a.json","manifest_ciclo_161f.json","manifest_ciclo_3fc3.json","manifest_ciclo_1a71.json","manifest_ciclo_dbf3.json","manifest_ciclo_8d45.json","manifest_ciclo_2244.json","manifest_ciclo_8331.json","manifest_ciclo_8093.json")]
+        "manifest_base.json","manifest_ciclo_712c.json","manifest_ciclo_f420.json","manifest_ciclo_2145.json","manifest_ciclo_bd47.json","manifest_ciclo_7d8d.json","manifest_ciclo_44e3.json","manifest_ciclo_5768.json","manifest_ciclo_e50a.json","manifest_ciclo_161f.json","manifest_ciclo_3fc3.json","manifest_ciclo_1a71.json","manifest_ciclo_dbf3.json","manifest_ciclo_8d45.json","manifest_ciclo_2244.json","manifest_ciclo_8331.json","manifest_ciclo_8093.json","manifest_ciclo_4393.json")]
     new=json.loads(read(source/"MANIFEST.json"))
     current=json.loads(read(target/"MANIFEST.json"))
     # Each destination has its own rollback, leaving older backups intact.
@@ -115,6 +133,7 @@ def main():
             for k in patch:
                 f=target/k
                 if f.exists():require(sha(read(f)) in {old["files"].get(k),new["files"][k]},"Não sobrescrever versão desconhecida: "+k)
+            downgrade_compatible(lab)
             undo(saved);require(state_hashes(lab)==protected,"Estado protegido mudou.")
             backup.unlink()
             print("ROLLBACK OK | base anterior restaurada | dados preservados")
