@@ -43,8 +43,11 @@ def run(previous):
         diary.write_bytes(b'{"test_only":"preserve bytes"}')
         legacy = target / ".ciclo_rollback.json"
         legacy.write_bytes(b'{"test_only":"previous backup"}')
+        extra_diaries = [diary.parent / name for name in ("agenda_v1.json","mercado_v1.json","elenco_v1.json","acompanhamento_v1.json")]
+        for d in extra_diaries:
+            d.write_text(json.dumps({"test_only":d.name}),encoding="utf8")
         protected = {p:fingerprint(p) for p in (
-            diary, legacy, lab / "career_state.json", sandbox / "career_state.json",
+            diary, *extra_diaries, legacy, lab / "career_state.json", sandbox / "career_state.json",
             sandbox / "r15_studio_v2_draft.json")}
         def invoke(*args, expected=0):
             result = subprocess.run([sys.executable, "-B", str(UPDATER), str(lab), *args],

@@ -135,7 +135,7 @@
   // Fictional publication identities; factual evidence is never attributed to a simulated outlet.
   function desk(row) {
     const k = kind(row), c = row.class || "";
-    if (row.private) return {name:"Conversa reservada",section:"Bastidores",source:"Ficção · privada"};
+    if (row.private) return {name:"Conversa reservada",section:"Conversa interna",source:"Ficção · privada"};
     if (row.squadSource || row.marketSource) return {name:row.squadSource?"Elenco":"Mercado",section:"Registro do PES",source:"Informado pelo jogador"};
     if (k === "match") return {name:"Jogo em números",section:"Resultado",source:c==="fact"?"Evidência do PES":"Prévia OCR · não aplicada"};
     if (c === "session_plan") return {name:"Caderno do treinador",section:"Preparação",source:"Intenção narrativa"};

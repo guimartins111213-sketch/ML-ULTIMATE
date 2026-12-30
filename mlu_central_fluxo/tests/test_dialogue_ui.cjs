@@ -33,7 +33,7 @@ async function boot(){
  A.ok(b.run("laterQuestion(laterMatches().at(-1)).text.includes('Frase anterior do treinador')"));
  await b.go("preparacao");
  const c=b.run("handoffData().cases.find(x=>x.parent&&x.status==='open')");
- A.ok(c);A.ok(b.html().includes("Retomada do compromisso"));
+ A.ok(c);A.ok(b.html().includes("Retomada do compromisso"));A.ok(b.html().includes(c.actor.name));A.ok(b.html().includes("Reputação e relações"));
  const reply="Sem prometer uma mudança que o jogo ainda não comprovou.";
  b.el("#"+b.run("handoffInput("+JSON.stringify(c.id)+")")).value=reply;
  b.click("",{handoffCase:c.id,handoffChoice:"free"});

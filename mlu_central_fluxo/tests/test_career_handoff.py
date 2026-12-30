@@ -57,6 +57,7 @@ class HandoffTest(unittest.TestCase):
                 self.assertTrue(any(x["id"].endswith(":followup") for x in view["handoff"]["feed"]))
                 post("squad",{"expected":sq["revision"],"row":{**obs,"date":new["date"],"match":new["match_id"],"participation":"starter"}})
                 self.assertTrue(any(x["id"]==sc["id"]+":closed" for x in get()["handoff"]["feed"]))
+                self.assertTrue(any(x["id"]==sc["actor"]["id"] for x in get()["handoff"]["relationships"]))
                 # Existing OCR format has no confirmed competition, so explicit linkage required.
                 post("calendar",{"expected":c["revision"],"row":agenda_fixture(date=new["date"],observed=new["date"],match_ref=new["match_id"])})
                 self.assertTrue(any(x["id"]==pr["id"]+":closed" for x in get()["handoff"]["feed"]))

@@ -41,6 +41,8 @@ def context(view,rows=()):
     for p in s["pending"]:
         k=key("squad",p["episode"])
         add(k,"squad",p["title"]+": "+p["player"],p["text"],p["since"],"Elenco / comissão")
+        # A vacancy is discussed by the board, never with a departed player.
+        live[k]["actor"]=D.actor("Diretoria") if p["title"]=="Reavaliar reposição" else D.actor("Comissão técnica",player=p["player"])
     for r in s["feed"]:
         if r.get("eventId","").startswith("squad:") and r["id"].endswith((":resolved",":moved",":paused")):
             closed[key("squad",r["eventId"].split(":",1)[1])]=(r["date"],"Acompanhamento suspenso" if r["id"].endswith(":paused") else "Acompanhamento concluído",r["text"])
@@ -79,19 +81,47 @@ def project(journal,view):
     saved={r["case"]:r for r in journal["rows"]}
     extra=D.project(view,journal["rows"],key)
     cases=list(extra["cases"].values());feed=list(extra["feed"])
+    actors=dict(extra["actors"]);signals=list(extra["signals"])
+    games=D.results(view);now=games[-1]["date"]
+    # Reconstruct actor identity from retained observation IDs, not the current
+    # pending list or an unvalidated name parsed from the saved title.
+    by_case={key("squad",r["id"]):D.actor("Comissão técnica",player=r["player"]) for r in view["squad"]["rows"]}
+    by_case.update({key("squad",r["id"]):D.actor("Diretoria") for r in view["market"]["rows"] if r["status"]=="effective" and r["direction"]=="out"})
+    def person(kind,k):
+        return live.get(k,{}).get("actor") or (D.actor("Diretoria") if kind=="market" else by_case.get(k) if kind=="squad" else D.actor("Comissão técnica"))
     def card(r,suffix,title,body,date):
-        return {"id":r["case"]+":"+suffix,"class":"storylet","title":title,"text":body,"date":date,"origin":"fiction","handoff":True,"audience":{"market":"Diretoria","squad":"Elenco","prep":"Comissão técnica"}[r["kind"]]}
+        a=person(r["kind"],r["case"])
+        return {"id":r["case"]+":"+suffix,"class":"storylet","title":title,"text":body,"date":date,"origin":"fiction","handoff":True,"audience":{"market":"Diretoria","squad":"Elenco","prep":"Comissão técnica"}[r["kind"]],
+                **({"actor":a} if a and suffix!="reaction" else {})}
     for k,c in live.items():
-        c={**c,"personality":{"market":"Pragmática: quer clareza sobre necessidade e janela.","squad":"Individual: pede espaço e critérios sem prometer titularidade.","prep":"Colaborativa: prioriza preparação e condições observadas."}[c["kind"]]}
+        a=person(c["kind"],k)
+        if a:
+            actors[a["id"]]=a
+            c={**c,"actor":a,"personality":a["style"]}
         half={"market":10,"squad":7,"prep":5}[c["kind"]];base={"market":2,"squad":1.5,"prep":1}[c["kind"]]
         c["half_life"]=half;c["severity"]=round(base*2**(-max(0,(day(observed)-day(c["anchor"])).days)/half),2)
         c["question"]={"market":"Como pretende conduzir este assunto com a diretoria?","squad":"O que diria ao jogador sobre os registros e o acompanhamento?","prep":"Qual será a intenção para o próximo compromisso?"}[c["kind"]]
+        if a and a.get("question"):c["question"]=a["question"]
         if k not in saved:
+            prior=[r for r in journal["rows"] if r["kind"]!="dialogue" and r["date"]<c["anchor"]
+                   and a and (person(r["kind"],r["case"]) or {}).get("id")==a["id"]]
+            if prior:
+                last=max(prior,key=lambda r:r["date"])
+                c["context"]="Na conversa anterior deste interlocutor ("+last["date"]+"), ficou registrada a decisão: "+CHOICES[last["kind"]][last["choice"]]+"."
+                if last.get("answer"):
+                    q=I.followup(last["answer"])
+                    if q:c["question"]=q
             cases.append({**c,"status":"open"});continue
         r=saved[k];cases.append({**c,"status":"monitoring","decision":CHOICES[r["kind"]][r["choice"]],"answer":r.get("answer","")})
     for k,r in saved.items():
         if r["kind"]=="dialogue":continue
         choice=CHOICES[r["kind"]][r["choice"]]
+        a=person(r["kind"],k)
+        if a:
+            actors[a["id"]]=a
+            # Recognition for explicit constructive choices only. A result or
+            # appearance alone cannot prove agreement, satisfaction or trust.
+            signals.append((a["id"],r["date"],.12 if r["choice"] in ("listen","explain","communicate") else 0))
         feed.append(card(r,"decision","Decisão do treinador: "+r["title"],choice+" · Compromisso narrativo; não modifica o PES.",r["date"]))
         if r.get("answer"):
             feed.append({**card(r,"answer","Resposta individual do treinador",r["answer"],r["date"]),"private":True,"interpretation":I.interpret(r["answer"])})
@@ -112,7 +142,9 @@ def project(journal,view):
         if following and r["kind"]!="prep":
             feed.append(card(r,"followup","Compromisso volta à pauta",r["title"]+". Decisão anterior: "+choice+". Após nova partida, a pendência continua registrada; acompanhar sem presumir causa ou resolução.",following))
     cases.sort(key=lambda c:(c["status"]!="open",c["kind"]=="prep",c["id"]))
-    return {"revision":journal["revision"],"cases":cases,"feed":feed,"availability":availability,"windows":windows,"observed":observed,"delta":extra["delta"],"previousDelta":extra["previousDelta"],"objectives":season_objectives.project(view,journal["rows"],extra)}
+    return {"revision":journal["revision"],"cases":cases,"feed":feed,"availability":availability,"windows":windows,"observed":observed,"delta":extra["delta"],"previousDelta":extra["previousDelta"],"objectives":season_objectives.project(view,journal["rows"],extra),
+            "relationships":D.relationships(actors,signals,games,max(now,observed)),
+            "reputation":D.reputation(games,extra["evaluations"],now)}
 
 def append(base,view,expected,case,choice,answer=""):
     with LOCK:

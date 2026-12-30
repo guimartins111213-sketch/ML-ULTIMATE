@@ -1,5 +1,6 @@
 """Deterministic additional conversation episodes. No I/O, no official effects."""
-from market_store import day
+from market_store import day, identity
+from hashlib import sha256
 import statement_intent as I
 
 CHOICES={"reflect":"Explicar o contexto sem assumir uma meta",
@@ -9,6 +10,69 @@ CHOICES={"reflect":"Explicar o contexto sem assumir uma meta",
 KEYS=("board","squad","dressing_room","fans","press")
 LIMIT=.30
 HALF_LIFE=10
+
+# Fictional recurring interlocutors; never descriptions of real people.
+# An actor key depends on role and stable identity, not browser/session/time.
+PERSONAS={
+    "Diretoria":(
+        ("board_plan","Marina Torres","Planejamento","Pragmática: acompanha critérios e compromissos verificáveis."),
+        ("board_sport","Caio Ribeiro","Futebol","Direto: busca continuidade esportiva sem prometer mudanças no elenco.")),
+    "Imprensa":(
+        ("press_analysis","Lia Campos","Jornal da Jornada","Analítica: compara resultados e retoma declarações anteriores."),
+        ("press_reporter","Bruno Vale","Sala de Imprensa","Investigativo: pede exemplos e critérios, sem atribuir causas não observadas.")),
+    "Torcida":(
+        ("fans_voice","Nina Rocha","Voz da Arquibancada","Paciente: valoriza clareza e regularidade."),
+        ("fans_debate","Davi Luz","Voz da Arquibancada","Exigente: questiona resultados sem acusações pessoais.")),
+    "Comissão técnica":(
+        ("staff","Comissão técnica","Preparação","Colaborativa: considera condições registradas, sem presumir disponibilidade."),)
+}
+PLAYER_STYLES=(
+    ("Reflexivo: pergunta quais critérios orientarão a próxima avaliação.","Quais critérios vão orientar a sua próxima avaliação da minha participação?"),
+    ("Direto: pede clareza sobre o espaço nas próximas partidas.","Como devo entender meu espaço nos próximos compromissos?"),
+    ("Colaborativo: prefere conversar sobre preparação e oportunidades.","O que podemos acompanhar juntos na preparação para as próximas oportunidades?")
+)
+def actor(audience, occurrence=0, player=None):
+    if player is not None:
+        name=identity(player)
+        digest=sha256(name.encode()).hexdigest()
+        style,question=PLAYER_STYLES[int(digest[:8],16)%len(PLAYER_STYLES)]
+        return {"id":"player:"+digest[:24],"name":player,"role":"Elenco","style":style,"question":question,"origin":"fiction"}
+    options=PERSONAS[audience]
+    k,name,role,style=options[(occurrence//2)%len(options)]
+    return {"id":k,"name":name,"role":role,"style":style,"origin":"fiction"}
+
+def relationship_score(signals, now, who):
+    # Long memory (35 career days); bounded. No inference of sentiment from text.
+    return round(max(-2,min(2,sum(weight*2**(-age(now,date)/35)
+                      for person,date,weight in signals if person==who and date<=now))),2)
+
+def relationships(actors, signals, games, observed):
+    current=observed
+    past=next((g["date"] for g in reversed(games) if g["date"]<current),None)
+    out=[]
+    for who,a in actors.items():
+        entries=[x for x in signals if x[0]==who and x[1]<=current]
+        score=relationship_score(signals,current,who)
+        previous=relationship_score(signals,past,who) if past else 0
+        out.append({**a,"score":score,"trend":round(score-previous,2),
+                    "interactions":len(entries),"last":max((x[1] for x in entries),default=None),
+                    "standing":"Confiança em construção" if score>=.3 else "Cautela após compromisso" if score<=-.3 else "Em observação"})
+    return sorted(out,key=lambda x:(-bool(x["last"]),x["role"],x["id"]))
+
+def reputation(games, evaluations, observed):
+    # Results and evaluated commitments, not a popularity survey or an official ranking.
+    def score(asof):
+        if not asof:return 0
+        recent=[g for g in games if g["date"]<=asof][-12:]
+        sports=sum({"V":.36,"E":0,"D":-.36}[g["result"]]*2**(-age(asof,g["date"])/35) for g in recent)
+        promises=sum((.45 if success else -.45)*2**(-age(asof,date)/35) for date,success in evaluations if date<=asof)
+        return round(max(-5,min(5,sports+promises)),2)
+    current=score(observed)
+    prior=next((g["date"] for g in reversed(games) if g["date"]<observed),None)
+    done=[success for date,success in evaluations if date<=observed]
+    return {"origin":"fiction","score":current,"trend":round(current-score(prior),2),
+            "evaluated":len(done),"fulfilled":sum(done),"asof":observed,
+            "standing":"Credibilidade em evolução" if current>=.5 else "Credibilidade sob avaliação" if current<=-.5 else "Trajetória em observação"}
 
 def results(view):
     f=view["factual"];p=view["flow"]["ocr"].get("partial");n=f["next_match"]
@@ -29,7 +93,7 @@ def age(now,then):
     return max(0,(day(now)-day(then)).days)
 
 def dialogue_candidates(view,key):
-    games=results(view);catalog={};last=None;last_index=-99;counts={}
+    games=results(view);catalog={};last=None;last_index=-99;counts={};rare_index=-99;rare_date=None
     # First post-R16 opportunity, then at least 3 accepted results and 9 career days apart.
     # No RNG, no wall clock, no generation from page visits, no forced crises.
     for i,m in enumerate(games):
@@ -58,11 +122,31 @@ def dialogue_candidates(view,key):
                 title="Entrevista: regularidade em discussão";question="O resultado contra "+m["opponent"]+" dá margem para continuidade. Que critério usará nas próximas duas partidas?"
             else:
                 title="Arquibancada pergunta sobre prioridades";question="O recorte atual pede clareza. Qual será a prioridade nos próximos resultados?"
+        person=actor(audience,count)
+        if person["id"]=="press_reporter":
+            question="O placar contra "+m["opponent"]+" é conhecido. Qual aspecto você pretende acompanhar para avaliar a continuidade do trabalho?"
+        elif person["id"]=="board_sport":
+            question="Que critério de acompanhamento esportivo considera adequado diante dos resultados recentes?"
+        elif person["id"]=="fans_debate":
+            question="Depois de enfrentar "+m["opponent"]+", o que a torcida pode acompanhar no próximo compromisso sem esperar garantias?"
+        # A rare feature replaces (never adds to) a regular opportunity. It is
+        # anchored to observed form, and is replay-stable / at least 6 games and
+        # 24 days apart. No fabricated meeting, injury, quote or conflict.
+        rare=False
+        previous=games[max(0,i-3):i]
+        if i-rare_index>=6 and (not rare_date or age(m["date"],rare_date)>=24) and len(previous)==3 and m["result"]=="V":
+            if all(x["result"]!="V" for x in previous):
+                rare=True;title="Pauta especial: uma vitória após o recorte sem vencer"
+                question="Depois de três resultados disponíveis sem vitória, o placar contra "+m["opponent"]+" mudou. O que pretende consolidar a partir daqui?"
+            elif all(x["result"]=="V" for x in previous):
+                rare=True;title="Pauta especial: continuidade em alta"
+                question="Quatro vitórias nos registros disponíveis levantam uma questão: o que vale preservar, mesmo que o próximo resultado seja diferente?"
+            if rare:rare_index=i;rare_date=m["date"]
         k=key("dialogue",m["id"],m["source"])
-        catalog[k]={"id":k,"kind":"dialogue","title":title,"detail":question,
+        catalog[k]={"id":k,"kind":"dialogue","title":title,"detail":question,"actor":person,"rare":rare,
                     "context":"Resultados recentes: "+trend+" (V/E/D) · R"+str(m["round"])+". Cena inteiramente simulada.",
                     "anchor":m["date"],"anchor_match":m["id"],"source":m["source"],"audience":audience,
-                    "personality":style,"choices":{**CHOICES},"severity_base":severity,"half_life":half,"public":public}
+                    "personality":person["style"],"choices":{**CHOICES},"severity_base":severity,"half_life":half,"public":public}
         last=m["date"];last_index=i
     return games,catalog
 
@@ -79,15 +163,15 @@ def contributions(items,asof):
 def project(view,rows,key):
     games,catalog=dialogue_candidates(view,key)
     now=games[-1]["date"];saved={r["case"]:r for r in rows if r["kind"]=="dialogue"}
-    active={};feed=[];impact=[];evaluated={}
+    active={};feed=[];impact=[];evaluated={};signals=[];evaluations=[]
     def card(k,suffix,c,date,title,body,private=False,phase="dialogue",kind="storylet"):
         return {"id":k+":"+suffix,"class":kind,"phase":phase,"title":title,"text":body,
-                "date":date,"origin":"fiction","handoff":True,"audience":c["audience"],"private":private}
+                "date":date,"origin":"fiction","handoff":True,"audience":c["audience"],"actor":c["actor"],"private":private}
     # Explicit choice or exact standalone measurable free commitment; no inferred promises.
     # Only subsequent results after the decision date count; same-day ambiguity excluded.
     for k,r in saved.items():
         c=catalog.get(k)
-        if not c or not (r["choice"]=="commit" or (r["choice"]=="free" and I.interpret(r.get("answer",""))["goal"]=="win_one_next_two")):continue
+        if not c or c.get("parent") or not (r["choice"]=="commit" or (r["choice"]=="free" and I.interpret(r.get("answer",""))["goal"]=="win_one_next_two")):continue
         later=[m for m in games if m["date"]>r["date"]][:2]
         hits=sum(m["result"]=="V" for m in later)
         if len(later)<2:
@@ -96,6 +180,8 @@ def project(view,rows,key):
         done=later[-1];success=hits>=1
         evaluated[k]={"status":"resolved" if success else "reopened","progress":str(hits)+" vitória(s) em 2 resultados"}
         impact.append((done["date"],1 if success else -1))
+        evaluations.append((done["date"],success))
+        signals.append((c["actor"]["id"],done["date"],.65 if success else -.65))
         feed.append(card(k,"evaluation",c,done["date"],"Compromisso cumprido" if success else "Compromisso não cumprido",
                          "Meta escolhida: pelo menos uma vitória em dois resultados. "+str(hits)+" vitória(s) observada(s). Repercussão simulada; não atribui causalidade.",private=not c["public"],phase="followup" if success else "reopened"))
         if not success:
@@ -103,7 +189,7 @@ def project(view,rows,key):
             catalog[follow]={**c,"id":follow,"title":"Retomada do compromisso","detail":"A meta que você assumiu não foi atingida nas duas evidências seguintes. Como responde à cobrança?",
                              "context":"A meta anterior retorna uma única vez. Não implica crise ou punição.",
                              "anchor":done["date"],"anchor_match":done["id"],"source":done["source"],"severity_base":min(3,c["severity_base"]+.5),
-                             "choices":{x:y for x,y in CHOICES.items() if x!="commit"},"parent":k}
+                             "choices":{x:y for x,y in CHOICES.items() if x!="commit"},"parent":k,"rare":False}
     # All opportunities derive from immutable results. An expired unanswered scene is
     # never counted as a failure and creates no pressure.
     for k,c in catalog.items():
@@ -113,11 +199,12 @@ def project(view,rows,key):
         if r:
             choice=CHOICES[r["choice"]]
             reply=r.get("answer","")
+            signals.append((c["actor"]["id"],r["date"],.12 if r["choice"] in ("reflect","listen") else 0))
             private=not c["public"]
-            feed.append(card(k,"decision",c,r["date"],"Conversa do treinador: "+c["title"],
+            feed.append(card(k,"decision",c,r["date"],"Conversa do treinador: "+r["title"],
                              choice+" · FICÇÃO",private=private))
             if reply:
-                feed.append({**card(k,"answer",c,r["date"],"Resposta do treinador: "+c["title"],reply,private=private,kind="dialogue_response"),"interpretation":I.interpret(reply)})
+                feed.append({**card(k,"answer",c,r["date"],"Resposta do treinador: "+r["title"],reply,private=private,kind="dialogue_response"),"interpretation":I.interpret(reply)})
             result=evaluated.get(k)
             if result and result["status"]=="monitoring":
                 active[k]={**c,"status":"monitoring","decision":choice,"answer":reply,"progress":result["progress"],"severity":severity}
@@ -131,14 +218,23 @@ def project(view,rows,key):
             feed.append(card(k,"expired",c,expiry,"Pauta perdeu prioridade: "+c["title"],
                              "Cena simulada não respondida; nenhuma penalidade ou compromisso assumido.",private=not c["public"]))
             continue
-        previous=sorted((x for x in saved.values() if x["case"]!=k and x["date"]<c["anchor"] and catalog.get(x["case"],{}).get("audience")==c["audience"]),key=lambda r:r["date"])
+        previous=sorted((x for x in saved.values() if x["case"]!=k and x["date"]<c["anchor"] and catalog.get(x["case"],{}).get("actor",{}).get("id")==c["actor"]["id"]),key=lambda r:r["date"])
         if previous:
             prior=previous[-1];reference=prior.get("answer") or CHOICES[prior["choice"]]
             if len(reference)>180:reference=reference[:177]+"…"
             c={**c,"context":c["context"]+" Na conversa anterior deste interlocutor ("+prior["date"]+"), ficou registrada a posição: "+reference+". "+(I.followup(prior.get("answer","")) or "Nenhuma promessa implícita é inferida.")}
-        if previous and I.followup(previous[-1].get("answer","")):
-            c={**c,"detail":I.followup(previous[-1]["answer"])+" "+c["detail"]}
+        prior_score=relationship_score([x for x in signals if x[1]<c["anchor"]],c["anchor"],c["actor"]["id"])
+        # One natural follow-up, not a second generic question. Specific reopened
+        # commitment prompts take precedence over lexical memory.
+        if not c.get("parent") and not c.get("rare") and previous and I.followup(previous[-1].get("answer","")):
+            c={**c,"detail":I.followup(previous[-1]["answer"])}
+        elif not c.get("parent") and not c.get("rare") and prior_score<=-.3:
+            c={**c,"detail":"Na nossa conversa anterior, o compromisso ficou em aberto. Com o resultado frente a "+next(m["opponent"] for m in games if m["id"]==c["anchor_match"])+", qual critério você considera realista?"}
+        elif not c.get("parent") and not c.get("rare") and prior_score>=.3:
+            c={**c,"detail":"Já temos uma posição anterior registrada. Que critério você pretende manter nos próximos resultados?"}
         active[k]={**c,"status":"open","severity":severity}
         feed.append(card(k,"opened",c,c["anchor"],c["title"],c["detail"],private=not c["public"],kind="editorial_proposal" if c["public"] else "storylet"))
     return {"cases":active,"feed":feed,"delta":contributions(impact,now),
-            "previousDelta":contributions(impact,games[-2]["date"] if len(games)>1 else None)}
+            "previousDelta":contributions(impact,games[-2]["date"] if len(games)>1 else None),
+            "actors":{c["actor"]["id"]:c["actor"] for c in catalog.values()},
+            "signals":signals,"evaluations":evaluations}

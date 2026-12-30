@@ -91,3 +91,12 @@
 .hub-details[open]>summary{margin-bottom:.8rem}
 .md-event[data-kind=goal] h3,.md-event[data-kind=board] h3{color:var(--event-accent)}
 @media(max-width:680px){.journey .next-action{width:100%}.editorial-desk strong{font-size:1rem}.md-event .btn{min-height:44px;align-content:center}}
+
+/* Individual interlocutors: a fictional character dossier, not a PES attribute. */
+.conversation-speaker{display:grid;gap:.16rem;border-left:3px solid var(--green);padding:.4rem .75rem;margin:.5rem 0}
+.conversation-speaker small,.relationship-list small,.reputation-summary small{display:block;color:var(--muted);font-size:.8rem}
+.reputation-summary{display:grid;gap:.4rem;margin:.65rem 0 1rem}
+.reputation-summary>span{color:var(--muted);font-variant-numeric:tabular-nums}
+.reputation-summary meter{width:100%;height:12px;accent-color:var(--green)}
+.relationship-panel summary{cursor:pointer;font-weight:700;padding:.5rem 0}
+.relationship-list .issue-item{overflow-wrap:anywhere}
