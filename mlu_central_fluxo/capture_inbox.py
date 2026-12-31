@@ -172,7 +172,7 @@ class Worker:
                     with self.log.open("rb") as f:
                         f.seek(0,2);f.seek(max(0,f.tell()-6000));tail=f.read().decode("utf8","replace")
                 except (OSError,ValueError):pass
-            return {"running":running or external,"owned":running,"exit_code":code,"tail":tail}
+            return {"running":running or external,"owned":running,"external_lock":external,"exit_code":code,"tail":tail}
     def start(self,allow_qwen=False,finish_editorial=False,editorial_only=False):
         with self.mutex:
             if self.status()["running"]:return self.status()
@@ -184,6 +184,10 @@ class Worker:
             pending=bool(finish_editorial and career_cycle.pending(self.base,view))
             require(pending or (ready and not editorial_only),"Nenhum lote pronto para OCR ou editorial. Capturas ficam salvas; confira a primeira pendência.")
             cmd=[sys.executable,"-B",str(self.base/"importar.py"),"--editorial-only" if editorial_only or not ready else "--queue"]
+            if ready and not editorial_only:
+                import windows_readiness
+                missing=windows_readiness.discover()["ocr_missing"]
+                require(not missing,"OCR indisponível neste Python. Execute VALIDAR_CENTRAL.cmd e repare a .venv; as capturas continuam guardadas.")
             if allow_qwen:cmd.append("--qwen")
             logdir=ensure(parent/"logs",C)
             fd,filename=tempfile.mkstemp(prefix="fila_",suffix=".txt",dir=logdir);self.log=Path(filename)

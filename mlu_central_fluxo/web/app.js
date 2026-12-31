@@ -380,6 +380,33 @@ function continuousPanel(){
 const captureRoles=[["01_central","Central pré-jogo",true],["04_estatisticas","Estatísticas finais",true],["05_notas","Notas / MVP",true],["02_escalacao","Escalações",false],["03_plano","Plano de jogo",false],["06_classificacao","Classificação",false]];
 let intakeNotice="",intakeBusy=false,queueTimer=null,queueWasRunning=false,queueNeedsRefresh=false,useQwen=false;
 const capLabel=r=>captureRoles.find(x=>x[0]===r)?.[1]||r;
+// Batch intake recognizes only the established canonical names, never timestamps.
+function namedCapturePlan(files,occupied=[]){
+ const roles=new Set(captureRoles.map(x=>x[0])),used=new Set(occupied),accepted=[],unmatched=[];
+ for(const file of files){
+  const m=/^([a-z0-9_]+)\.(png|jpe?g|webp)$/i.exec(file.name);
+  const role=m?.[1]?.toLowerCase();
+  if(!roles.has(role)||used.has(role)){unmatched.push(file.name);continue;}
+  used.add(role);accepted.push({role,file});
+ }
+ return {accepted,unmatched};
+}
+function fillNamedCaptures(){
+ const picker=$("#capture-bulk");
+ if(!picker||intakeBusy||!picker.files?.length)return;
+ if(typeof DataTransfer!=="function"){intakeMessage("Neste navegador, selecione as telas nos campos individuais.");return;}
+ const occupied=captureRoles.filter(([r])=>$("#capture-"+r)?.files?.length).map(([r])=>r);
+ const plan=namedCapturePlan(Array.from(picker.files),occupied);
+ for(const {role,file} of plan.accepted){
+  const dest=$("#capture-"+role);if(!dest)continue;
+  try{const dt=new DataTransfer();dt.items.add(file);dest.files=dt.files;}
+  catch{intakeMessage("Não foi possível preencher automaticamente. Confira os campos individuais.");return;}
+ }
+ picker.value="";
+ intakeMessage(plan.accepted.length+" tela(s) identificada(s) pelo nome. Confira se são da mesma partida."+
+  (plan.unmatched.length?" Não atribuídas (nome diferente ou duplicado): "+plan.unmatched.join(", ")+". Selecione-as nos campos individuais.":""));
+}
+
 function reviewInputs(b){
  return '<div class="review-core"><h3>Confirmar somente campos críticos</h3><p>Leia cada captura original. Se não conseguir confirmar, deixe o lote pendente.</p>'+b.required_review.map((f,i)=>{
   const id="core-"+i,help='<a href="/carreira-evidencias/'+text(b.id)+'/'+text(f.role)+'" target="_blank" rel="noopener">Abrir '+text(f.screen)+'</a>';
@@ -399,7 +426,7 @@ function importsView(){
  const pending=c.batches.filter(b=>!b.report_sha256&&!b.diagnostic_ready&&b.files.length<6&&b.status!=="preview"&&b.status!=="review");
  const enabled=data.integrity.mode==="lab_verified";
  return (recent&&!storySuspended?'<section class="panel beta-import-next"><div><h2>Última prévia aceita · R'+text(recent.round)+'</h2><p>'+text(recent.home)+' '+text(score(recent))+' '+text(recent.away)+'</p></div><div class="actions">'+link("Ver revisão",batchRoute(recent),"secondary")+(laterResponse(recent)?continueCareerLink():link("Responder coletiva",collectiveRoute(recent)))+'</div></section>':"")+'<div class="two-col"><div class="stack"><section class="panel"><h2>Guardar capturas de uma partida</h2><p>Selecione as telas da mesma partida que você jogou naturalmente. Guarde os lotes em ordem cronológica; não é preciso refazer jogos.</p>'+
- (enabled?'<label for="capture-target">Destino</label><select id="capture-target"><option value="">Novo lote</option>'+pending.map(b=>'<option value="'+text(b.id)+'">Completar lote '+text(b.id)+' ('+b.files.length+'/6)</option>').join("")+'</select><div class="capture-grid">'+captureRoles.map(([r,label,required])=>'<div class="capture-field"><label for="capture-'+r+'">'+text(label)+(required?' <span class="small muted">· essencial</span>':' <span class="small muted">· opcional</span>')+'</label><input type="file" id="capture-'+r+'" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"></div>').join("")+'</div><label class="capture-check"><input id="qwen-import" type="checkbox" '+(useQwen?"checked":"")+'> Usar Qwen3:8b nas prévias aceitas</label><p class="small muted">Desligado ao abrir. Ative somente se quiser usar o modelo: uma tentativa por partida, sem retry. Sem Qwen, o editorial local encerra a partida sem chamada posterior. Não reprocessa R16.</p><div class="actions"><button id="save-process" class="btn" '+(intakeBusy?"disabled":"")+'>Guardar e processar fila</button><button id="save-captures" class="btn secondary" '+(intakeBusy?"disabled":"")+'>Guardar capturas</button></div>':'<p class="small muted">A captura só pode ser guardada na instalação do laboratório local.</p>')+
+ (enabled?'<label for="capture-target">Destino</label><select id="capture-target"><option value="">Novo lote</option>'+pending.map(b=>'<option value="'+text(b.id)+'">Completar lote '+text(b.id)+' ('+b.files.length+'/6)</option>').join("")+'</select><div class="capture-field"><label for="capture-bulk">Selecionar capturas em lote (nomes padrão MLU)</label><input id="capture-bulk" type="file" multiple accept=".png,.jpg,.jpeg,.webp"><p class="small muted">Nomes de captura desconhecidos são atribuídos manualmente abaixo.</p></div><div class="capture-grid">'+captureRoles.map(([r,label,required])=>'<div class="capture-field"><label for="capture-'+r+'">'+text(label)+(required?' <span class="small muted">· essencial</span>':' <span class="small muted">· opcional</span>')+'</label><input type="file" id="capture-'+r+'" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"></div>').join("")+'</div><label class="capture-check"><input id="qwen-import" type="checkbox" '+(useQwen?"checked":"")+'> Usar Qwen3:8b nas prévias aceitas</label><p class="small muted">Desligado ao abrir. Ative somente se quiser usar o modelo: uma tentativa por partida, sem retry. Sem Qwen, o editorial local encerra a partida sem chamada posterior. Não reprocessa R16.</p><div class="actions"><button id="save-process" class="btn" '+(intakeBusy?"disabled":"")+'>Guardar e processar fila</button><button id="save-captures" class="btn secondary" '+(intakeBusy?"disabled":"")+'>Guardar capturas</button></div>':'<p class="small muted">A captura só pode ser guardada na instalação do laboratório local.</p>')+
  '<p id="intake-notice" class="small" role="status">'+text(intakeNotice)+'</p><p class="footnote">Os arquivos são preservados no sandbox; as três telas essenciais liberam o OCR. Sem elas, o lote pode ficar aguardando. Nenhum dado ausente é inventado.</p></section><section class="panel"><div class="panel-title"><h2>Fila de importação</h2>'+badge(c.batches.length+' lote(s)',"analysis-tone")+'</div><p class="small muted">Próximo lote: '+text(c.next_batch)+' · pausa quando falta evidência ou há revisão crítica.</p><div id="queue-status" role="status">Consultando processamento…</div><div class="actions"><button id="process-captures" class="btn" '+(!enabled||intakeBusy?"disabled":"")+'>Processar fila</button><button id="refresh-ocr" class="btn secondary">Atualizar evidências</button></div><p class="footnote">OCR local e editorial sob solicitação. Atualizar a página não executa OCR nem Ollama.</p></section>'+rows+archiveNav("imports",page)+'</div><div class="stack">'+cyclePanel()+targetCard()+officialIndicators()+'</div></div>';
 }
 async function importPost(path,body,mime="application/json"){
@@ -449,7 +476,7 @@ async function refreshQueue(){
   const r=await fetch("/api/importacao/status",{cache:"no-store"});const b=await r.json();
   if(route!=="importacoes")return;
   if(!r.ok)throw Error(b.error||"Fila indisponível");
-  const el=$("#queue-status");if(el)el.innerHTML='<p>'+text(b.running?"OCR / editorial em execução…":b.exit_code===null?"Nenhum processamento em execução.":b.exit_code===0?"Fila processada / aguardando novas evidências.":"Fila interrompida: consulte o lote e o log.")+'</p>'+(b.tail?'<details><summary>Log local</summary><pre class="queue-log">'+text(b.tail)+'</pre></details>':"");
+  const el=$("#queue-status");if(el)el.innerHTML='<p>'+text(b.external_lock?"Outra importação está ativa ou foi interrompida. Aguarde ou confira o processo anterior; não apague capturas nem o bloqueio enquanto houver processamento.":b.running?"OCR / editorial em execução…":b.exit_code===null?"Nenhum processamento em execução.":b.exit_code===0?"Fila processada / aguardando novas evidências.":"Fila interrompida: as capturas continuam guardadas. Confira o lote e o log; use VALIDAR_CENTRAL.cmd se houver falha no ambiente.")+'</p>'+(b.tail?'<details><summary>Log local</summary><pre class="queue-log">'+text(b.tail)+'</pre></details>':"");
   const was=queueWasRunning;queueWasRunning=!!b.running;
   if(was&&!b.running)queueNeedsRefresh=true;
   if(queueNeedsRefresh&&!b.running&&!intakeBusy&&!captureRoles.some(([r])=>$("#capture-"+r)?.files?.length)&&!$("#core-confirmed")){queueNeedsRefresh=false;await loadView(false);return;}
@@ -1233,6 +1260,7 @@ document.addEventListener("click",e=>{
 document.addEventListener("input",e=>{
  if(e.target.dataset?.handoffAnswer)handoffDrafts[e.target.dataset.handoffAnswer]=e.target.value.slice(0,1000);
  if(e.target.id==="qwen-import"){useQwen=!!e.target.checked;}
+ if(e.target.id==="capture-bulk"){fillNamedCaptures();}
  if(e.target.id==="next-answer"){const m=laterByBatch(route.split("/").at(-1));if(m){nextDrafts[m.match_id]=e.target.value.slice(0,1000);$("#publish-next").disabled=!nextDrafts[m.match_id].trim()||filePending;}}
  if(e.target.id==="r16-answer"){r16Draft=e.target.value.slice(0,1000);$("#publish-r16").disabled=!r16Draft.trim()}
  if(e.target.id==="answer"){

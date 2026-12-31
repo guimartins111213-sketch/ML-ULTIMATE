@@ -1,15 +1,15 @@
 {
   "files": {
-    "ABRIR_CENTRAL.cmd": "8664e02ca4c8da5dbd133ff6d7a72dd9ab8fdf5af64d33fbea6597490a706a86",
+    "ABRIR_CENTRAL.cmd": "e0d9bb2319ad06f5e9548a205548a6b4422758732ab528605cb5cb17c13e39a9",
     "EDITORIAL_QWEN.cmd": "80d0795e36d79f28f2fa6b24cf26f5c96865a02515edab1e6bff15e1ca95cc82",
-    "IMPORTAR_PARTIDA.cmd": "54851386c984830ef7d4d3f54548350a6ec1a4a5f3ef0c82d66f5298ab9640af",
-    "LEIA_ME.txt": "2accde0828c1d998bf6bbe00a72d43298d0337b48bd38513a64b1ab5cd48c4e6",
-    "VALIDAR_CENTRAL.cmd": "93fc39895f47bde5035cf8f0e9882192baed57f1359c2d71b7da60fdd467de4e",
+    "IMPORTAR_PARTIDA.cmd": "89fe99d7ce10d314a51c372c5a1ca5379cdb0b954e4ac4cb97969f096dc8bae9",
+    "LEIA_ME.txt": "3371faf8c44401d5fe2f2dfd93c29b6d77c1fbc3427f93b2bc5f079bd9c91d80",
+    "VALIDAR_CENTRAL.cmd": "9d3ac9ec5846aecfe69aed8df95a36ba98b83bd248548390bcf81cd5982dcd56",
     "calendar_store.py": "0417c3850f5c087591e7bd3f694158bafd6a6804f8f881934b9ffbc3e1754488",
-    "capture_inbox.py": "db51b10f4c0a7a3a12219d3d96628ba3641b78b239d26c5afe4ef8397c593823",
+    "capture_inbox.py": "e66c68da1259cfe88f9b6fdc941742b2658e17bac71385813de8e7c72eae5310",
     "career_cycle.py": "ed753b748c5409ddd1ced32e420186323fb4d73dc758f26a8d99d434423a2855",
     "career_handoff.py": "8f211edcb3fd209a4875259fda7ac032819b1194f86b8b2b0934f7b3c5038faf",
-    "central.py": "822b755baa0a091d11a04099eff965e107d78273d0febd4533c09ae03ab5c487",
+    "central.py": "869f722068bb698010f8518f14a2e64c04e04a6eaa7f4c6d86573abe2653ee8a",
     "continuity.py": "9c63ab80e8923547d0824f71c8a70c20e23d502ae1303210db2e7d874e234771",
     "data/r15_draft.json": "5386bb5235013c730b113ddefd7a96fdc7707b49cd34029ed1c15dfee7719861",
     "data/r15_sources.json": "944a02c76ad04c81df9aa5232fad4cd691836e283a6238055a0b728831718359",
@@ -40,6 +40,7 @@
     "tests/test_beta_journey.py": "aa6bfc5e21e7b539065f5fa99208fcb3c6e25097229a1d68d95f04b9d1bc07ad",
     "tests/test_calendar_intake.py": "4049407d3dc57c2b6307db888c6d03702e51a154df00d31c5b6f580ad16682a2",
     "tests/test_calendar_ui.cjs": "af90e62babcdb259451a4c96133b54531269600132f8df382566c7aa52f05798",
+    "tests/test_capture_bulk.cjs": "2f211cb2977107296257b056fedc515a2998819d1bbb055ba2e5535f41a98db7",
     "tests/test_career_cycle.py": "3cbb24d383ce26bbb8529097bad7a6c995c265bfdab2586b4d4bc80c5c69071d",
     "tests/test_career_handoff.py": "c5769ac21eea498dd6285c4bb6fad90605e296ac9fdcf20098c8959a149a0eac",
     "tests/test_commitments.cjs": "b6602c057bd072fb8740377d123d07cfaad88b8b14510b52522dbc08e483cc75",
@@ -67,8 +68,9 @@
     "tests/test_squad_ui.cjs": "d8b328abb0aada3ac4f646d7a15ceca16c7422a8493a8966c1db46de3155e9fb",
     "tests/test_statement_objectives.py": "3620e36af50b337c0d02bfb73795fea09791249ae48c9aa462370268acf6e6e3",
     "tests/test_storylets.cjs": "9e4cff4e1681db756a64d48a8807c45145c809f8a6406db594bc50b344d5cb59",
+    "tests/test_windows_readiness.py": "0c19e2bb71844af20514b13ccad1d4f0704fcb0819a206b981f99058ab8bba4c",
     "web/app.css": "94995ccc3f7d364013796b2a9fd8861ac962e72e762ee87a9c4f2d189249e2b7",
-    "web/app.js": "42fb72363632d9112e5093c24d1b2048bb0986975396381a341500f154166ee9",
+    "web/app.js": "8bc1fb035caa5082dc30da4e90ed5be7264b93fa47f33abb11999855648a22f9",
     "web/evidencias/central.webp": "784b070c6a3267e8e5369713806a33d9283dabbf0f1dc9975f85abba8600a309",
     "web/evidencias/classificacao.webp": "3a3698484f3c557428cd4db79cf21ab462029d393dba4ea6ce4e86d05dc3c62f",
     "web/evidencias/escalacao.webp": "160db0cfb3de6032fffde1d8155d5f3cbfc57d1ad8984d83d19f95663e08187e",
@@ -82,7 +84,8 @@
     "web/matchday.css": "f93e0056b2c7ccffeb854f54864be0f9db8f8e65ac253f7db922f7f91b715ab3",
     "web/matchday.js": "7d1af258161f37e5093e77e080ab5594412d291c8f65e8aa355cee7c274193c0",
     "web/narrative_memory.js": "8dc19bcc07f14c4f9b852bfd9d412abc78f04b25bebd64a3cd54a024e5c0078e",
-    "web/storylets.js": "b08be7735220b7bd0c41858fa256d469d7ea35e888387ab571dcac28b4b692e4"
+    "web/storylets.js": "b08be7735220b7bd0c41858fa256d469d7ea35e888387ab571dcac28b4b692e4",
+    "windows_readiness.py": "36506002fbf375cead5a1f5517582dc31ae128cc260f49933a1376d384da8a79"
   },
   "version": "CARREIRA_CICLO"
 }

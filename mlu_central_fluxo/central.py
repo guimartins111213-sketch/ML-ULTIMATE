@@ -534,15 +534,14 @@ def create_server(base=BASE,port=PORT):
     return ThreadingHTTPServer(("127.0.0.1",port),handler_factory(base,port,files))
 
 def beta_check(base=BASE):
-    """Non-invasive Windows readiness: never run OCR or contact Ollama."""
-    import shutil, importlib.util
+    """Non-invasive checks; optional Ollama metadata only, never inference."""
+    import windows_readiness
     v=check(base)
     mode=v["integrity"]["mode"]
     print("BETA | modo:",mode)
     issues=[]
     if mode!="lab_verified":issues.append("Copia de referencia: instalar na pasta do laboratorio verificado.")
-    if not shutil.which("node"):issues.append("Node.js nao encontrado: diario narrativo nao pode ser validado.")
-    else:print("NODE: encontrado no PATH")
+    issues.extend(windows_readiness.report(detailed=True,check_ocr=mode=="lab_verified"))
     try:
         raw=narrative_store.read(base)["raw"]
         if raw is not None:
@@ -566,10 +565,6 @@ def beta_check(base=BASE):
             print("OCR: hashes dos componentes congelados conferidos")
         except (OSError,ValueError,TypeError,KeyError):
             issues.append("OCR: arquivo congelado ausente ou hash divergente. Nao substituir o motor.")
-        missing=[name for name in ("rapidocr_onnxruntime","onnxruntime","cv2","numpy") if importlib.util.find_spec(name) is None]
-        if missing:issues.append("OCR: dependencias ausentes neste Python: "+", ".join(missing))
-        else:print("OCR: dependencias localizadas (leitura real ainda nao testada)")
-    print("QWEN: opcional; nao consultado nem executado")
     for item in issues:print("PENDENCIA:",item)
     print("BETA:", "PRE-CHECAGEM COM PENDENCIAS" if issues else "PRE-CHECAGEM OK | OCR/QWEN reais ainda nao validados")
     return not issues
@@ -578,13 +573,22 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--check",action="store_true",help="verifica arquivos e dados; não inicia servidor")
     p.add_argument("--open",action="store_true",help="abre navegador local após iniciar servidor")
-    p.add_argument("--beta-check",action="store_true",help="pre-checagem local sem executar OCR ou Ollama")
+    p.add_argument("--beta-check",action="store_true",help="pre-checagem local sem OCR nem inferência Qwen")
     args=p.parse_args()
     try:
         if args.beta_check:return 0 if beta_check() else 3
-        check()
+        view=check()
         if args.check:return 0
-        server=create_server()
+        import windows_readiness
+        for issue in windows_readiness.report(check_ocr=view["integrity"]["mode"]=="lab_verified"):
+            print("ATENÇÃO:",issue)
+        try:
+            server=create_server()
+        except OSError as exc:
+            if getattr(exc,"winerror",None)==10048 or exc.errno in (98,48,10048):
+                print("A porta 8769 já está em uso. Se a Central já estiver aberta, volte ao navegador; caso contrário, encerre o processo anterior. Nenhum dado foi alterado.")
+                return 2
+            raise
         address=f"http://127.0.0.1:{PORT}/"
         print(f"Central disponível em {address} | Ctrl+C para encerrar",flush=True)
         if args.open:threading.Timer(.25,lambda:webbrowser.open(address)).start()

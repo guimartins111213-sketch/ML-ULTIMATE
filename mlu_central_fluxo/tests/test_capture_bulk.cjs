@@ -1,0 +1,13 @@
+"use strict";
+const A=require("node:assert/strict"),vm=require("node:vm"),fs=require("node:fs"),path=require("node:path");
+const source=fs.readFileSync(path.join(__dirname,"../web/app.js"),"utf8");
+const stub={};
+const ctx=vm.createContext(stub);
+vm.runInContext(source.slice(source.indexOf("const captureRoles="),source.indexOf("function reviewInputs(")),ctx);
+const plan= (names,occupied=[])=>JSON.parse(JSON.stringify(vm.runInContext("namedCapturePlan("+JSON.stringify(names.map(name=>({name})))+","+JSON.stringify(occupied)+")",ctx)));
+A.deepEqual(plan(["01_central.png","04_estatisticas.JPG","05_notas.webp"]).accepted.map(x=>x.role),["01_central","04_estatisticas","05_notas"]);
+A.deepEqual(plan(["01_central.png","01_central.jpg","2027-01-01.jpg","05_notas.exe"]).unmatched,["01_central.jpg","2027-01-01.jpg","05_notas.exe"]);
+A.deepEqual(plan(["01_central.png"],["01_central"]).accepted,[]);
+A.match(source,/id="capture-bulk"/);
+A.match(source,/if\(e.target.id==="capture-bulk"\)\{fillNamedCaptures\(\);\}/);
+console.log("CAPTURAS | nomes canônicos, extensões, duplicatas, campos ocupados e desconhecidos");

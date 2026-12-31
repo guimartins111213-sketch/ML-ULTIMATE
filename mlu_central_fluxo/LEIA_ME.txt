@@ -109,7 +109,8 @@ BETA — INICIO NO WINDOWS (mesma pasta mlu_central_fluxo)
    A instalacao reconhecida recebe apenas codigo; rollback disponivel.
 2. Abra VALIDAR_CENTRAL.cmd uma vez. A pre-checagem verifica manifesto,
    Revisao 4, dois jogos aplicados, diarios existentes, Node e presenca dos
-   componentes OCR. Ela nao le novas capturas e nao consulta Ollama.
+   componentes OCR. Ela nao le novas capturas nem gera texto no Ollama;
+   consulta apenas a lista local de modelos para informar se Qwen esta disponivel.
    Se houver pendencia, guarde a mensagem; nao apague arquivos.
 3. ABRIR_CENTRAL.cmd inicia o mesmo servidor e abre a Central no navegador.
 4. Central indica a proxima acao. Preparacao e Importar ficam no menu.
@@ -148,3 +149,26 @@ ROTEIRO DEFINITIVO — ACEITACAO DA BETA (sem avancar a carreira)
 - Volte a instalacao oficial sem copiar diarios ou lotes de teste.
   Jogue normalmente. Se algum teste falhar, registre a mensagem e nao
   apague dados nem use rollback de forma indiscriminada.
+
+BETA — USO COTIDIANO (ciclo fb7abeb)
+- Atualize o clone Git e abra ATUALIZAR_E_ABRIR.cmd; selecione a raiz do
+  laboratorio ou arraste-a sobre esse CMD. A atualizacao e a abertura
+  utilizam o mesmo Python e mantem o backup/rollback existente.
+- Depois, use simplesmente ABRIR_CENTRAL.cmd na instalacao. Os avisos
+  de Python/Node/OCR aparecem automaticamente, sem instalar pacotes.
+- VALIDAR_CENTRAL.cmd verifica tambem imports nativos do OCR, sem ler
+  imagens, e consulta GET /api/tags (localhost) para detectar Qwen3:8b,
+  sem carregar o modelo ou gerar narrativa. Qwen indisponivel nao
+  impede o uso da narrativa local.
+- Importar / acompanhar: selecione juntas as capturas com nomes
+  padrao MLU (01_central, 04_estatisticas, 05_notas etc.). Nomes
+  desconhecidos, p.ex. timestamps do PES, ainda exigem selecionar
+  o tipo de tela nos campos individuais. Confira a mesma partida
+  e confirme Guardar e processar fila. A identificacao do resultado
+  continua validada pelo OCR existente; vinculos claros aparecem
+  para confirmacao no calendario. Nao ha classificacao OCR nova.
+- Se a fila falhar, as capturas ficam guardadas: confira a mensagem
+  e o log, e use VALIDAR_CENTRAL.cmd. Se houver bloqueio de uma
+  importacao anterior, confirme que o processo encerrou; nao
+  apague arquivos ou locks para contornar a verificacao. Nao ha
+  retry automatico de Qwen.
