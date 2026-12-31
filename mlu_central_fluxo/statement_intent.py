@@ -164,7 +164,18 @@ def editorial_brief(base,view,m):
         prior=[g for g in D.results(view) if g["date"]<m["date"]][-5:]
         public=[r["interpretation"] for r in public_collectives(base,view) if r["date"]<m["date"]]
         last=public[-1] if public else {}
-        return {"form":{k:sum(g["result"]==k for g in prior) for k in ("V","E","D")},
+        # Only public, already evaluated commitment outcomes strictly before
+        # this match: no private dialogue, no raw free answers.
+        import career_handoff as H
+        goals=[]
+        try:
+            journal=H.read(base,view)
+            feed=D.project(view,journal["rows"],H.key)["feed"]
+            goals=[("fulfilled" if r["phase"]=="followup" else "unfulfilled")
+                   for r in sorted(feed,key=lambda x:x["date"]) if not r.get("private") and
+                   r.get("id","").endswith(":evaluation") and r["date"]<m["date"]][-3:]
+        except (ValueError,OSError,TypeError,KeyError,AttributeError):pass
+        return {"public_commitment_outcomes":goals,"form":{k:sum(g["result"]==k for g in prior) for k in ("V","E","D")},
                 "topics":last.get("topics",[]),"relation":last.get("relation","none"),
                 "uncertain":last.get("uncertain",False)}
     except (ValueError,OSError,TypeError,KeyError,AttributeError):return {}

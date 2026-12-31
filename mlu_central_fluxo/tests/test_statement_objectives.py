@@ -88,7 +88,7 @@ class Intelligence(unittest.TestCase):
             context=I.editorial_context(base,v,m)
             self.assertEqual(context,[{"source":"collective","types":["critique","justification"]},{"source":"dialogue","types":["promise"]}])
             brief=I.editorial_brief(base,v,m);self.assertEqual(sum(brief["form"].values()),5);packet=F.payload(m,context,brief);data=json.loads(packet["messages"][1]["content"])
-            self.assertEqual(packet["format"],F.contract(m))
+            self.assertEqual(packet["format"],F.enriched_contract(m))
             self.assertEqual(data["prior_statement_categories"],context)
             self.assertNotIn("Informação privada",json.dumps(packet,ensure_ascii=False))
             self.assertEqual(json.loads(diary.read_text())["raw"],raw)

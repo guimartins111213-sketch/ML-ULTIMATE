@@ -253,6 +253,8 @@ function cycleItems(){
    const status=editorialCycle().matches.find(x=>x.match_id===m.id)?.status||"deterministic";
    return [["qwen_editorial",c.title,c.text],["editorial_reaction",c.reaction,c.fan]].map(([kind,title,body])=>{
      const id=kind+":"+m.id, old=byId.get(id), qwen=old?.editorial_source==="qwen";
+     if(old?.editorial_source==="qwen_prose")return {...old,source_refs:[...new Set([...(old.source_refs||[]),...c.source_refs])],
+       text:kind==="qwen_editorial"?c.text+" "+old.proseText:old.text+" "+c.fan};
      return {id,class:kind,match_id:m.id,date:m.date,batch,origin:"fiction",title:qwen&&kind==="qwen_editorial"?old.title:title,
        text:qwen?body+" "+(kind==="editorial_reaction"?old.text:({"defesa":"A pauta selecionada destaca a organização defensiva.","ataque":"A pauta selecionada destaca a produção ofensiva.","regularidade":"A pauta selecionada destaca a regularidade.","equilibrio":"A pauta selecionada destaca o equilíbrio coletivo.","resultado":"A pauta selecionada destaca o placar observado."}[old.focus]||"")):body,
        ...(qwen?{selection:old.title,selectionText:old.text}:{}),source_refs:c.source_refs,
@@ -261,7 +263,7 @@ function cycleItems(){
  });
 }
 const cycleLabels={pending:"EDITORIAL PENDENTE",accepted:"QWEN CONFIRMADO",rejected:"FALLBACK · SEM RETRY",attempted:"TENTATIVA REGISTRADA · FALLBACK",deterministic:"DETERMINÍSTICO",blocked:"REGISTRO BLOQUEADO"};
-const cycleMode=item=>item.editorial_source==="qwen_context"?"QWEN + CONTEXTO LOCAL · FICÇÃO":item.editorial_source==="qwen"?"QWEN · FICÇÃO":"LOCAL · FICÇÃO";
+const cycleMode=item=>item.editorial_source==="qwen_prose"?"REDAÇÃO QWEN · FICÇÃO":item.editorial_source==="qwen_context"?"QWEN + CONTEXTO LOCAL · FICÇÃO":item.editorial_source==="qwen"?"QWEN · FICÇÃO":"LOCAL · FICÇÃO";
 function editorialMedia(item,used=new Set()){
  const md=globalThis.MLUMatchday;
  const later=item.batch&&laterByBatch(item.batch);
@@ -280,7 +282,7 @@ function editorialCard(item,used=new Set(),lead=false){
  const kind=globalThis.MLUMatchday.kind(item), desk=globalThis.MLUMatchday.desk(item), c=item.class||"", response=/response/.test(c);
  const legacy=["fact","analysis","session_response","editorial_proposal"].includes(c);
  const source=desk.source;
- const route=item.handoff?"preparacao":item.squadPlayer?"elenco":["backstage","board","goal"].includes(kind)||c==="storylet"||c==="reaction"?"bastidores":kind==="press"?(item.batch?"coletiva/lote/"+item.batch:legacy?"coletiva":"coletiva/r16"):kind==="market"||item.marketDeal?"mercado":item.batch?"partidas/lote/"+item.batch:legacy?"partidas/r15":"partidas/r16";
+ const route=item.statementImpact?(item.batch?"coletiva/lote/"+item.batch:item.match_id===data.factual.pending_match.match_id?"coletiva":"coletiva/r16"):item.handoff?"preparacao":item.squadPlayer?"elenco":["backstage","board","goal"].includes(kind)||c==="storylet"||c==="reaction"?"bastidores":kind==="press"?(item.batch?"coletiva/lote/"+item.batch:legacy?"coletiva":"coletiva/r16"):kind==="market"||item.marketDeal?"mercado":item.batch?"partidas/lote/"+item.batch:legacy?"partidas/r15":"partidas/r16";
  const media=editorialMedia(item,used),format=globalThis.MLUMatchday.format(item);
  const art=media?null:globalThis.MLUMatchday.illustration(item,used);
  const status=item.story?.status?narrativeStatus(item.story):"";
@@ -291,7 +293,7 @@ function editorialCard(item,used=new Set(),lead=false){
  (status?'<div class="editorial-status">'+text(status)+'</div>':"")+
  (item.target?'<p class="small muted">Critério: '+text(item.target)+'</p>':"")+
  (item.selection?'<details class="small"><summary>Enfoque editorial selecionado pelo Qwen</summary><p>'+text(item.selection)+' — '+text(item.selectionText)+'</p></details>':"")+
- '<div class="source">'+date(item.date)+(item.actor&&!item.private&&['Imprensa','Torcida'].includes(item.audience)?' · '+text(item.actor.name)+' (personagem fictício)':'')+((item.squadSource||item.marketSource)?' · '+text(item.squadSource||item.marketSource):'')+'</div>'+link(item.handoff?"Acompanhar decisão":item.squadPlayer?"Ver elenco":kind==="press"?"Ver coletiva":route==="bastidores"?"Acompanhar pauta":kind==="market"||item.marketDeal?"Ver mercado":"Ver partida",route,"secondary small")+'</div></article>';
+ '<div class="source">'+date(item.date)+(item.actor&&!item.private&&['Imprensa','Torcida'].includes(item.audience)?' · '+text(item.actor.name)+' (personagem fictício)':'')+((item.squadSource||item.marketSource)?' · '+text(item.squadSource||item.marketSource):'')+'</div>'+link(item.statementImpact?"Ver coletiva":item.handoff?"Acompanhar decisão":item.squadPlayer?"Ver elenco":kind==="press"?"Ver coletiva":route==="bastidores"?"Acompanhar pauta":kind==="market"||item.marketDeal?"Ver mercado":"Ver partida",route,"secondary small")+'</div></article>';
 }
 function editorialEdition(items,coverImage){
  const used=new Set(coverImage?[coverImage]:[]);
@@ -352,8 +354,8 @@ function laterQuestion(m){
  const intent=prior?.interpretation,topic=intent?.topics?.[0];
  const subject={defesa:"a organização defensiva",ataque:"a produção ofensiva",elenco:"o acompanhamento do elenco",resultado:"os resultados",mercado:"o planejamento do elenco",continuidade:"a continuidade do trabalho"}[topic];
  const follow=intent?.uncertain?null:intent?.relation==="possible_revision"?"O que motivou a revisão da sua posição anterior?":subject?("Diante do "+(k.gf>k.ga?"resultado positivo":k.gf<k.ga?"resultado negativo":"empate")+", "+(k.round%2?"como revê ":"o que pretende acompanhar sobre ")+subject+"?"):({critique:"O que mudou desde a sua avaliação crítica?",praise:"O que pretende manter após o reconhecimento anterior?",justification:"O contexto que apresentou na última coletiva ainda se aplica?",commitment:"Como pretende acompanhar o compromisso declarado?",promise:"Como pretende transformar a declaração em ações acompanháveis?",opinion:"O resultado recente mudou a sua avaliação?",intention:"Como avalia a continuidade da intenção declarada?"}[["commitment","promise","critique","praise","justification","opinion","intention"].find(t=>prior?.interpretation?.types?.includes(t))]);
- const question=t?(t.phase==="followup"?"A meta defensiva foi atingida no placar observado. O que pretende manter?":"A meta defensiva não foi atingida. Qual será a prioridade agora?"):(follow||editorialContext(k)?.question||editorialCycle().questions[k.id]?.text||(k.gf>k.ga?"O que pretende manter depois da vitória?":k.gf<k.ga?"Qual será a prioridade após a derrota?":"Depois do empate, o que precisa ser priorizado?"));
- return {id:"question:"+k.id+":post",class:"continuous_question",match_id:k.id,title:question,text:(editorialContext(k)?.context||"Pauta editorial baseada na prévia; não presume lances.")+(prior?" Na coletiva anterior (R"+prior.round+"), você declarou: “"+prior.text+"”. A imprensa pede continuidade ou revisão da sua posição, sem presumir promessa.":""),date:k.date,batch:m.batch,round:k.round};
+ const question=t?(t.phase==="followup"?"A meta defensiva foi atingida no placar observado. O que pretende manter?":"A meta defensiva não foi atingida. Qual será a prioridade agora?"):(editorialCycle().questions[k.id]?.source==="qwen_prose"?editorialCycle().questions[k.id].text:follow||editorialContext(k)?.question||editorialCycle().questions[k.id]?.text||(k.gf>k.ga?"O que pretende manter depois da vitória?":k.gf<k.ga?"Qual será a prioridade após a derrota?":"Depois do empate, o que precisa ser priorizado?"));
+ return {id:"question:"+k.id+":post",class:"continuous_question",match_id:k.id,title:question,text:(editorialCycle().questions[k.id]?.source==="qwen_prose"&&!t?"Pergunta redigida pelo Qwen · ficção. ":"")+(editorialContext(k)?.context||"Pauta editorial baseada na prévia; não presume lances.")+(prior?" Na coletiva anterior (R"+prior.round+"), você declarou: “"+prior.text+"”. A imprensa pede continuidade ou revisão da sua posição, sem presumir promessa.":""),date:k.date,batch:m.batch,round:k.round};
 }
 function laterResponse(m){
  const q=laterQuestion(m),r=nextResponses.find(x=>x.match===m.match_id);
@@ -497,17 +499,24 @@ function laterCollectiveView(m){
 function commitmentProgress(e){
  return globalThis.MLUMatchday?.commitment(e)||(e?.commitment?'<p class="small muted">'+e.commitment.results.length+'/'+e.commitment.window+' resultados observados.</p>':"");
 }
+function publicStatements(matches=storyMatches){
+ const empty={delta:{},feed:[]};
+ if(storySuspended||!globalThis.MLUMatchday?.statementImpact)return empty;
+ const responses=[...(session.response?[{match:data.factual.pending_match.match_id,text:session.response.text}]:[]),r16Response,...nextResponses].filter(Boolean);
+ const out=globalThis.MLUMatchday.statementImpact(matches,responses);
+ return {...out,feed:out.feed.map(x=>({...x,batch:laterMatches().find(m=>m.match_id===x.match_id)?.batch}))};
+}
 function narrativeIndicators(){
  if(storySuspended||!storyModel?.consequences)return "";
  const c=storyModel.consequences,board=c.board;
  const prev=storyMatches.slice(0,-1),ids=new Set(prev.map(m=>m.id));
  const prior=prev.length?storyEngine.clubConsequences(prev,storyModel.log.filter(x=>ids.has(x.matchId))).delta:null;
- const merge=(a,b)=>Object.fromEntries(Object.entries(a).map(([k,v])=>[k,Math.round(Math.max(-.75,Math.min(.75,v+(b?.[k]||0)))*100)/100]));
- const current=merge(c.delta,handoffData().delta),previous=prior?merge(prior,handoffData().previousDelta):null;
+ const merge=(a,...parts)=>Object.fromEntries(Object.entries(a).map(([k,v])=>[k,Math.round(Math.max(-.75,Math.min(.75,v+parts.reduce((sum,b)=>sum+(b?.[k]||0),0)))*100)/100]));
+ const current=merge(c.delta,handoffData().delta,handoffData().relationshipDelta,publicStatements().delta),previous=prior?merge(prior,handoffData().previousDelta,handoffData().previousRelationshipDelta,publicStatements(prev).delta):null;
  const rendered=globalThis.MLUMatchday?.indicators(data.factual.indicators,current,previous)||data.factual.indicators.map(v=>'<p>'+text(v.label)+' · '+num(current[v.id]||0,2)+'</p>').join("");
  return '<section class="panel indicator-panel"><div class="panel-title"><h2>Impacto narrativo</h2>'+badge("SIMULAÇÃO · NÃO OFICIAL","proposal")+'</div><p class="card-subtitle">Barra: projeção −5 a +5. Tendência desde a última evidência; Δ em relação à Revisão 4.</p>'+rendered+
  (board?.status==="active"?'<div class="issue-item md-type" data-kind="board"><strong>Diretoria fictícia · acompanhamento ativo</strong><p>Aguardando meta cumprida ou perda de relevância em 14 dias da carreira.</p>'+link("Ver bastidores","bastidores","secondary small")+'</div>':"")+
- '<p class="footnote">Delta limitado a ±0,75 por dimensão; meia-vida de 10 dias (diretoria: 7 para pressão adicional). Inclui avaliação de compromissos explícitos de entrevistas. Respostas livres não recebem julgamento automático de sentimento. Opinião simulada.</p></section>';
+ '<p class="footnote">Delta limitado a ±0,75 por dimensão; meia-vida de 10 dias (diretoria: 7 para pressão adicional). Inclui avaliação de compromissos explícitos, escolhas construtivas por interlocutor e declarações públicas inequívocas (meia-vida de 21 dias para relações e declarações). Respostas livres não recebem julgamento automático de sentimento. Opinião simulada.</p></section>';
 }
 function storySummary(){
  const e=storyModel?.active?.[0],reaction=storyReactions()[0];
@@ -602,7 +611,7 @@ function relationshipPanel(compact=false){
 function handoffCases(){
  const h=handoffData(), cases=h.cases,disabled=handoffBusy||data.integrity.mode!=="lab_verified";
  return '<section class="panel"><h2>Acompanhamento do treinador</h2><p>Conversas simuladas geradas a partir de registros da carreira. Escolhas e respostas persistem no sandbox.</p>'+
- (h.error?'<p class="callout">'+text(h.error)+'</p>':cases.length?cases.map(c=>'<div class="issue-item"><span class="small muted">'+text(c.audience)+'</span>'+(c.actor?'<div class="conversation-speaker"><strong>'+text(c.actor.name)+'</strong><small>'+text(c.actor.role)+(c.actor.established?' · pessoa estabelecida na carreira; diálogo simulado':' · interlocutor simulado')+'</small></div>':'')+'<h3>'+text(c.title)+'</h3><p>'+text(c.detail)+'</p>'+
+ (h.error?'<p class="callout">'+text(h.error)+'</p>':cases.length?cases.map(c=>'<div class="issue-item"><span class="small muted">'+text(c.audience)+'</span>'+(c.actor?'<div class="conversation-speaker"><strong>'+text(c.actor.name)+'</strong><small>'+text(c.actor.role)+(c.actor.established?' · pessoa estabelecida na carreira; diálogo simulado':' · interlocutor simulado')+'</small></div>':'')+'<h3>'+text(c.title)+'</h3><p>'+text(c.detail)+'</p>'+(c.editorial_source==='qwen_prose'?'<small>Redação Qwen · diálogo simulado</small>':'')+
  (c.context?'<p class="small muted">'+text(c.context)+'</p>':'')+(c.personality?'<p class="small">'+text(c.personality)+'</p>':'')+
  (c.severity!==undefined?'<p class="small muted">Gravidade '+num(c.severity,2)+' / 3 · meia-vida '+c.half_life+' dias</p>':'')+
  (c.status==="open"?(c.question?'<p>'+text(c.question)+'</p>':'')+'<label for="'+text(handoffInput(c.id))+'">Resposta do treinador (opcional com uma escolha; obrigatória na resposta livre).'+(c.kind==="dialogue"&&!c.parent?" A meta explícita de vencer uma das próximas duas partidas pode ser acompanhada automaticamente.":" Nesta conversa não se cria uma nova meta automática.")+'</label><textarea id="'+text(handoffInput(c.id))+'" data-handoff-answer="'+text(c.id)+'" maxlength="1000" rows="3">'+text(handoffDrafts[c.id]||"")+'</textarea><div class="story-choices">'+Object.entries(c.choices).map(([k,v])=>'<button class="story-choice" data-handoff-case="'+text(c.id)+'" data-handoff-choice="'+text(k)+'" '+(disabled?"disabled":"")+'>'+text(v)+'</button>').join("")+'</div>':'<p>'+badge(c.status==="monitoring"?"EM ACOMPANHAMENTO":"SEM PAUTA ATUAL","analysis-tone")+' '+text(c.decision)+'</p>'+(c.answer?'<blockquote>'+text(c.answer)+'</blockquote>':'')+(c.progress?'<p>'+text(c.progress)+'</p>':''))+'</div>').join(""):'<p>Nenhuma nova decisão complementar necessária.</p>')+
@@ -776,10 +785,10 @@ function editorialItems(){
  // The factual array is never mutated. Re-publishing replaces the same stable ID.
  const all=[...data.editorial.items.filter(x=>!session.response||x.id!==data.flow.question_id),data.flow.analysis];
  if(session.response)all.push(responseItem());
- return [...handoffData().feed.filter(x=>!x.private),...squadData().feed,...marketData().feed,...cycleItems(),...(data.editorial.qwen_items||[]),...laterEditorial(),...[r16Fact(),r16ResponseItem()||r16Question()].filter(Boolean),...storyReactions(),...storyFeedItems(),...all];
+ return [...publicStatements().feed,...handoffData().feed.filter(x=>!x.private),...squadData().feed,...marketData().feed,...cycleItems(),...(data.editorial.qwen_items||[]),...laterEditorial(),...[r16Fact(),r16ResponseItem()||r16Question()].filter(Boolean),...storyReactions(),...storyFeedItems(),...all];
 }
 function sessionTimeline(){
- return [...handoffData().feed,...squadData().feed,...marketData().feed,...(storyModel?.log||[]).slice().reverse(),...storyReactions(),...cycleItems(),...(data.editorial.qwen_items||[]),...laterMatches().map(m=>laterResponse(m)||laterQuestion(m)),r16ResponseItem()||r16Question(),responseItem(),planItem()].filter(Boolean);
+ return [...publicStatements().feed,...handoffData().feed,...squadData().feed,...marketData().feed,...(storyModel?.log||[]).slice().reverse(),...storyReactions(),...cycleItems(),...(data.editorial.qwen_items||[]),...laterMatches().map(m=>laterResponse(m)||laterQuestion(m)),r16ResponseItem()||r16Question(),responseItem(),planItem()].filter(Boolean);
 }
 function spotlight(){
  if(!session.reviewSeen)return ["Revisar o pós-jogo da R15","partidas/r15"];
@@ -1094,7 +1103,7 @@ function backstageView(){
  const model=storyModel, active=model?.active||[], closed=model?.closed||[];
  return '<div class="two-col"><div class="stack">'+(active.length?active.map(storyEventCard).join(""):'<section class="panel empty-state">'+badge("FICÇÃO · SANDBOX","proposal")+'<h2>'+(storySuspended?"Memória narrativa suspensa":"Nenhum acontecimento ativo")+'</h2><p>'+(storySuspended?text(storyNotice):"A regra não força um acontecimento a cada partida. O sistema reavalia quando novas evidências reais chegam.")+'</p></section>')+
  (closed.length?'<section class="panel"><details><summary>Pautas encerradas ('+closed.length+')</summary>'+closed.map(e=>'<div class="issue-item"><strong>'+text(e.title)+'</strong><p>'+text(narrativeStatus(e))+' · '+date(e.lastDate)+'</p></div>').join("")+'</details></section>':'')+
- targetCard()+consequencePanel()+handoffCases()+marketPending()+squadPending()+sessionHistory()+'</div><div class="stack">'+calendarSummary()+trajectoryPanel()+relationshipPanel()+boardObjectives()+nextEvidencePanel()+storyMemoryCard()+'<section class="panel"><h2>Validação da continuidade</h2><p id="replay-audit" role="status">Consultando replay do diário…</p></section>'+'<section class="panel"><h2>Regras de continuidade</h2><p>Uma pauta de decisão ativa por vez; a diretoria pode acompanhar metas sem criar outra decisão. Repetição limitada pelo intervalo de cada pauta. A prioridade diminui com os dias da carreira; novas partidas comprovadas resolvem ou reabrem pendências.</p><p class="footnote">As metas e cenas seguem regras locais; Qwen seleciona somente pautas e reações editoriais fictícias. A data do Windows e cliques não avançam a carreira.</p></section>'+officialIndicators()+narrativeIndicators()+'</div></div>';
+ targetCard()+consequencePanel()+handoffCases()+marketPending()+squadPending()+sessionHistory()+'</div><div class="stack">'+calendarSummary()+trajectoryPanel()+relationshipPanel()+boardObjectives()+nextEvidencePanel()+storyMemoryCard()+'<section class="panel"><h2>Validação da continuidade</h2><p id="replay-audit" role="status">Consultando replay do diário…</p></section>'+'<section class="panel"><h2>Regras de continuidade</h2><p>Uma pauta de decisão ativa por vez; a diretoria pode acompanhar metas sem criar outra decisão. Repetição limitada pelo intervalo de cada pauta. A prioridade diminui com os dias da carreira; novas partidas comprovadas resolvem ou reabrem pendências.</p><p class="footnote">As metas e consequências seguem regras locais; Qwen pode redigir perguntas e opiniões fictícias em uma única edição por partida. A data do Windows e cliques não avançam a carreira.</p></section>'+officialIndicators()+narrativeIndicators()+'</div></div>';
 }
 function historyView(){
  const matches=[...data.factual.history,data.factual.pending_match].reverse().filter(m=>historyFilter==="all"||m.status===historyFilter),p=partial();

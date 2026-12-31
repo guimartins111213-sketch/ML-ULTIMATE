@@ -102,7 +102,7 @@ def main():
     m=ms[-1]
     import career_cycle
     if not a.executar:
-        print(json.dumps({"model":MODEL,"match_id":m["match_id"],"contract":career_cycle.contract(m) if m.get("batch") else contract(m),"calls":0},ensure_ascii=False,indent=2));return 0
+        print(json.dumps({"model":MODEL,"match_id":m["match_id"],"contract":career_cycle.enriched_contract(m) if m.get("batch") else contract(m),"calls":0},ensure_ascii=False,indent=2));return 0
     # Legacy R16 is never automatically processed. Its explicit CLI option is kept.
     r=career_cycle.process_one(C.BASE,C,m,True) if m.get("batch") else run_once(C.BASE,v,C,m)
     print(r["status"],"| sem commit, sem retry")

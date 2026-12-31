@@ -94,7 +94,10 @@ CICLO EDITORIAL — continuidade por partida
 - A aba Importar / acompanhar oferece a opção Qwen3:8b, desligada inicialmente.
 - Uma prévia coerente posterior à R16 dispara o editorial somente durante
   processamento explícito. A confirmação visual pode concluir o editorial.
-- O modelo recebe o placar observado e escolhe IDs de pauta, tom e reação.
+- O modelo recebe o placar observado, categorias públicas de memória e
+  redige manchete, análise, reação e perguntas de coletiva/diretoria/jogador/torcida
+  em contrato prospectivo limitado; o Python conserva os fatos e as metas.
+  Escolha Qwen ANTES de processar uma nova partida; não há regeneração posterior.
   Falha, timeout ou resposta fora do contrato deixam fallback determinístico.
   O marcador durável por partida evita novas chamadas inclusive após F5.
 - O resumo acumula só prévias posteriores à R16, não altera classificação,

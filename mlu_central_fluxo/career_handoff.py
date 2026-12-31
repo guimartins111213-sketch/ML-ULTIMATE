@@ -115,6 +115,13 @@ def project(journal,view):
                 if last.get("answer"):
                     q=I.followup(last["answer"],a)
                     if q:c["question"]=q
+            # Player conversation is only enriched when an observed result
+            # shares its anchor, not on a presumed appearance/availability.
+            if not prior and a and a["id"].startswith("player:"):
+                m=next((g for g in reversed(games) if g["date"]==c["anchor"]),None)
+                q=view.get("editorial",{}).get("cycle",{}).get("questions",{}).get(m["id"],{}) if m else {}
+                if q.get("source")=="qwen_prose" and q.get("conversation",{}).get("player"):
+                    c["question"]=q["conversation"]["player"];c["editorial_source"]="qwen_prose"
             cases.append({**c,"status":"open"});continue
         r=saved[k];cases.append({**c,"status":"monitoring","decision":CHOICES[r["kind"]][r["choice"]],"answer":r.get("answer","")})
     for k,r in saved.items():
@@ -125,7 +132,7 @@ def project(journal,view):
             actors[a["id"]]=a
             # Recognition for explicit constructive choices only. A result or
             # appearance alone cannot prove agreement, satisfaction or trust.
-            signals.append((a["id"],r["date"],.12 if r["choice"] in ("listen","explain","communicate") else 0))
+            signals.append((a["id"],r["date"],.12 if D.constructive(r["choice"],r.get("answer","")) else 0))
         feed.append(card(r,"decision","Decisão do treinador: "+r["title"],choice+" · Compromisso narrativo; não modifica o PES.",r["date"]))
         if r.get("answer"):
             feed.append({**card(r,"answer","Resposta individual do treinador",r["answer"],r["date"]),"private":True,"interpretation":I.interpret(r["answer"])})
@@ -162,8 +169,9 @@ def project(journal,view):
                 and c["status"]=="open" and not c.get("parent") and c["anchor"]>=journey["pressure"]["since"]):
             c["context"]+=" A cobrança esportiva simulada permanece em acompanhamento. Nenhuma decisão sobre o cargo foi registrada."
             if journey["pressure"]["risk"]:
+                c.pop("editorial_source",None)
                 c["detail"]="O recorte de resultados continua abaixo da referência simulada. Que prioridade mensurável você considera realista para os próximos compromissos?"
-    return {"revision":journal["revision"],"cases":cases,"feed":feed,"availability":availability,"windows":windows,"observed":observed,"delta":extra["delta"],"previousDelta":extra["previousDelta"],"objectives":season_objectives.project(view,journal["rows"],extra),
+    return {"revision":journal["revision"],"cases":cases,"feed":feed,"availability":availability,"windows":windows,"observed":observed,"delta":extra["delta"],"previousDelta":extra["previousDelta"],"relationshipDelta":D.relationship_impact(signals,observed),"previousRelationshipDelta":D.relationship_impact(signals,games[-2]["date"] if len(games)>1 else None),"objectives":season_objectives.project(view,journal["rows"],extra),
             "relationships":D.relationships(actors,signals,games,max(now,observed)),
             "reputation":D.reputation(games,extra["evaluations"],now),
             "trajectory":{k:v for k,v in journey.items() if k!="feed"}}

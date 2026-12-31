@@ -164,7 +164,7 @@
     };
     const [name,section] = desks[k] || desks.news;
     const phase = {decision:"Decisão registrada",progress:"Em acompanhamento",followup:"Critério atingido",reopened:"Pauta retomada",expired:"Perdeu prioridade",board_opened:"Acompanhamento iniciado",board_resolved:"Acompanhamento encerrado",board_expired:"Perdeu prioridade"}[row.phase];
-    return {name,section:phase||section,source:"Ficção · sandbox"};
+    return {name,section:phase||section,source:row.editorial_source==="qwen_prose"?"Redação Qwen · ficção":"Ficção · sandbox"};
   }
   // At most one headline per subject per category; rank current context and open commitments.
   function highlights(items, limit = 5) {
@@ -255,6 +255,33 @@
     }).join("");
     return '<div class="md-commitment"><div class="md-commitment-head"><strong>'+hits+'/'+c.required+' critérios</strong><span>'+c.results.length+'/'+c.window+' resultados observados</span></div><ol class="md-steps">'+steps+'</ol><small>Prazo: próximas evidências disponíveis, não dias do calendário real.</small></div>';
   }
+  // Publish only literal, unambiguous statements from the existing saved diary.
+  // No sentiment model, no automatic penalty, no duplicate on refresh.
+  function statementImpact(matches, responses) {
+    const delta={board:0,squad:0,dressing_room:0,fans:0,press:0},feed=[];
+    const asof=matches.at(-1)?.date;
+    const seen=new Set();
+    if(!asof)return {delta,feed};
+    for(const m of matches){
+      const r=responses.find(x=>x.match===m.id);
+      if(typeof r?.text!=="string"||!m.source||!m.date||m.date>asof||seen.has(m.date))continue;
+      const literal=r.text.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim().replace(/[.!]$/,"");
+      let weights,title;
+      if(literal==="assumo a responsabilidade pelo resultado"){
+        weights={board:.025,press:.04,fans:.025};title="Treinador assume responsabilidade";
+      }else if(literal==="reconheco o trabalho do elenco"||literal==="elogio o trabalho do elenco"){
+        weights={squad:.04,dressing_room:.04,fans:.02};title="Treinador reconhece o trabalho do elenco";
+      }else continue;
+      const elapsed=(Date.parse(asof)-Date.parse(m.date))/86400000;
+      if(!Number.isFinite(elapsed)||elapsed<0)continue;
+      seen.add(m.date);
+      for(const [k,v] of Object.entries(weights))delta[k]+=v*2**(-elapsed/21);
+      feed.push({id:"statement_impact:"+m.id,statementImpact:true,date:m.date,match_id:m.id,source_refs:[m.source],class:"editorial_reaction",origin:"fiction",title,
+        text:"Repercussão simulada da declaração pública registrada. Reconhecimento limitado, sem pressupor apoio real ou efeito esportivo.",audience:"Imprensa"});
+    }
+    for(const k of Object.keys(delta))delta[k]=Math.round(Math.min(.12,delta[k])*100)/100;
+    return {delta,feed};
+  }
   function indicators(values, delta, previous) {
     const signed = v => (v > 0 ? "+" : "") + v.toFixed(2).replace(".",",");
     return '<div class="md-indicators">'+values.map(v=>{
@@ -264,7 +291,7 @@
       return '<div class="md-indicator"><div><strong>'+escape(v.label)+'</strong><span class="md-trend '+(diff>0?"positive":diff<0?"negative":"neutral")+'">'+trend+'</span></div><div class="md-indicator-value"><b>'+signed(projected)+'</b><small>Δ '+signed(d)+' vs. base</small></div><meter min="-5" max="5" value="'+projected+'" aria-label="'+escape(v.label)+' simulado"></meter></div>';
     }).join("")+'</div>';
   }
-  const api = Object.freeze({escape, chronology, cover, editorial, groups, kind, desk, highlights, evidenceRole, format, illustration, illustrationMarkup, page, commitment, indicators});
+  const api = Object.freeze({escape, chronology, cover, editorial, groups, kind, desk, highlights, evidenceRole, format, illustration, illustrationMarkup, page, commitment, indicators, statementImpact});
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.MLUMatchday = api;
 })(globalThis);

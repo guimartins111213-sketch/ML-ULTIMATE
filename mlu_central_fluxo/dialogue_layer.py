@@ -196,6 +196,37 @@ def contributions(items,asof):
             delta[k]+=sign*v*decay
     return {k:round(max(-LIMIT,min(LIMIT,v)),2) for k,v in delta.items()}
 
+def constructive(choice,answer):
+    # Explicit choice or exact constructive free reply; no sentiment inference.
+    return choice in ("reflect","listen","explain","communicate") or (
+        choice=="free" and I.fold(answer).rstrip(".!") in
+        ("assumo a responsabilidade pelo resultado","reconheco o trabalho do elenco",
+         "elogio o trabalho do elenco","agradeco a conversa"))
+
+def relationship_impact(signals,asof):
+    """Small role-specific recognition for recorded constructive choices only.
+    Evaluation signals already enter contributions; never count them twice.
+    Deduplicate actor/day, cap each dimension and decay by career dates.
+    """
+    delta=dict.fromkeys(KEYS,0.0)
+    if not asof:return delta
+    for who,date in {(who,date) for who,date,weight in signals if weight==.12 and date<=asof}:
+        who=who.removeprefix("legacy:")
+        weights=({"board":.04} if who.startswith(("board","inter_board")) else
+                 {"squad":.04,"dressing_room":.03} if who.startswith("player:") else
+                 {"dressing_room":.04,"squad":.02} if who=="staff" else
+                 {"fans":.04} if who.startswith("fans") else
+                 {"press":.04} if who.startswith("press") else {})
+        for k,v in weights.items():delta[k]+=v*2**(-age(asof,date)/21)
+    return {k:round(min(.15,v),2) for k,v in delta.items()}
+
+def authored_question(view,c):
+    if c.get("parent") or c.get("rare"):return None
+    q=view.get("editorial",{}).get("cycle",{}).get("questions",{}).get(c["anchor_match"],{})
+    if q.get("source")!="qwen_prose":return None
+    kind={"Diretoria":"board","Torcida":"fans","Elenco":"player"}.get(c["audience"])
+    return q.get("conversation",{}).get(kind) if kind else q.get("text") if c["audience"]=="Imprensa" else None
+
 def project(view,rows,key):
     games,catalog=dialogue_candidates(view,key)
     now=games[-1]["date"];saved={r["case"]:r for r in rows if r["kind"]=="dialogue"}
@@ -204,7 +235,7 @@ def project(view,rows,key):
     active={};feed=[];impact=[];evaluated={};signals=[];evaluations=[]
     def card(k,suffix,c,date,title,body,private=False,phase="dialogue",kind="storylet"):
         return {"id":k+":"+suffix,"class":kind,"phase":phase,"title":title,"text":body,
-                "date":date,"origin":"fiction","handoff":True,"audience":c["audience"],"actor":c["actor"],"private":private}
+                "date":date,"origin":"fiction","handoff":True,"audience":c["audience"],"actor":c["actor"],"private":private,**({"editorial_source":c["editorial_source"]} if c.get("editorial_source") else {})}
     # Explicit choice or exact standalone measurable free commitment; no inferred promises.
     # Only subsequent results after the decision date count; same-day ambiguity excluded.
     for k,r in saved.items():
@@ -248,7 +279,7 @@ def project(view,rows,key):
         if r:
             choice=CHOICES[r["choice"]]
             reply=r.get("answer","")
-            signals.append((c["actor"]["id"],r["date"],.12 if r["choice"] in ("reflect","listen") else 0))
+            signals.append((c["actor"]["id"],r["date"],.12 if constructive(r["choice"],reply) else 0))
             private=not c["public"]
             feed.append(card(k,"decision",c,r["date"],"Conversa do treinador: "+r["title"],
                              choice+" · FICÇÃO",private=private))
@@ -285,6 +316,8 @@ def project(view,rows,key):
             c={**c,"detail":"Após a avaliação anterior, e com o resultado frente a "+next(m["opponent"] for m in games if m["id"]==c["anchor_match"])+", qual critério você considera realista?"}
         elif not c.get("parent") and not c.get("rare") and prior_score>=.3:
             c={**c,"detail":"Já temos uma posição anterior registrada. Que critério você pretende manter nos próximos resultados?"}
+        elif not previous and (authored:=authored_question(view,c)):
+            c={**c,"detail":authored,"editorial_source":"qwen_prose"}
         active[k]={**c,"status":"open","severity":severity}
         feed.append(card(k,"opened",c,c["anchor"],c["title"],c["detail"],private=not c["public"],kind="editorial_proposal" if c["public"] else "storylet"))
     return {"cases":active,"feed":feed,"delta":contributions(impact,now),
