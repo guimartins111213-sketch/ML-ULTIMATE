@@ -33,6 +33,68 @@ def project(view,rows,extra):
                 {"name":"Financeiro · cautela no mercado","detail":f"{over}/{len(comparable)} negociação(ões) com valor acima do orçamento informado para aquela negociação; não é saldo do clube." if comparable else "Sem comparação de orçamento e valor disponível. Nenhuma avaliação financeira presumida.","status":"observação"},
                 {"name":"Institucional · compromissos","detail":f"{active} em acompanhamento · {sum(e['title']=='Compromisso cumprido' for e in evaluations)} cumprido(s) · {sum(e['title']=='Compromisso não cumprido' for e in evaluations)} não cumprido(s). Apenas metas explicitamente assumidas nesta camada.","status":"observação"}]}
 
+def expectation_cycles(games,key,evaluations=()):
+    """Fixed five-observation windows, independently per known competition/year.
+
+    The opening reference uses only earlier observations; no commitment, league
+    target, title or assumption of a complete season. An intervening fixture in
+    another competition does not consume this window. Unknown competitions
+    never create or advance one. Reconstruction preserves completed checkpoints.
+    """
+    previous={}
+    active={}
+    checkpoints=[]
+    for i,g in enumerate(games):
+        comp=g.get("competition")
+        if not comp:
+            continue
+        normalized=D.identity(comp)
+        previously=previous.setdefault(normalized,[])
+        year=g["date"][:4]
+        token=(year,normalized)
+        cycle=active.get(token)
+        if cycle is None and len(previously)>=3:
+            sample=previously[-8:]
+            # Exclude same-day evaluations: their order relative to kickoff is unknown.
+            before=[e for e in evaluations if e[0]<g["date"]]
+            prior_games=games[max(0,i-12):i]
+            reputation=D.reputation(prior_games,before,prior_games[-1]["date"])["score"] if prior_games else 0
+            target=max(1,min(4,round(5*(sum(x["result"]=="V" for x in sample)+1)/(len(sample)+2))+
+                             (1 if reputation>=1.25 else 0)))
+            fan_target=max(1,min(4,target+(1 if len(sample)>=3 and all(x["result"]=="V" for x in sample[-3:]) else 0)))
+            cycle={"id":key("expectation_cycle",year,normalized,g["id"]),"origin":"fiction",
+                   "year":year,"competition":comp,"start":g["date"],"end":None,
+                   "board_target":target,"fan_target":fan_target,"basis":len(sample),
+                   "prior_year_basis":sum(x["date"][:4]!=year for x in sample),
+                   "reputation_at_start":reputation,"played":0,"wins":0,
+                   "status":"monitoring","board_outcome":None,"fan_outcome":None,
+                   "sourceRefs":[x["source"] for x in sample],"resultRefs":[]}
+            active[token]=cycle
+            checkpoints.append(cycle)
+        if cycle is not None:
+            cycle["played"]+=1
+            cycle["wins"]+=g["result"]=="V"
+            cycle["resultRefs"].append(g["source"])
+            if cycle["played"]==5:
+                cycle.update(end=g["date"],status="completed",
+                             board_outcome=cycle["wins"]-cycle["board_target"],
+                             fan_outcome=cycle["wins"]-cycle["fan_target"])
+                del active[token]
+        previously.append(g)
+    latest=games[-1]
+    current=active.get((latest["date"][:4],D.identity(latest["competition"]))) if latest.get("competition") else None
+    # A new calendar year leaves an incomplete previous-year window as a
+    # historical snapshot, not a failed promise or an inferred season ending.
+    for cycle in active.values():
+        if cycle["year"]!=latest["date"][:4]:
+            cycle["status"]="previous_year_partial"
+    # Completed windows survive regardless of age; never penalize incomplete windows.
+    last=next((c for c in reversed(checkpoints) if c["status"]=="completed" and latest.get("competition")
+               and D.identity(c["competition"])==D.identity(latest["competition"])),None)
+    return {"current":current,"latest_completed":last,"history":[c for c in checkpoints if c["status"]!="monitoring"],
+            "open":[c for c in active.values() if c["status"]=="monitoring"]}
+
+
 def trajectory(view,games,key,evaluations=()):
     """Permanent replay of milestones and a bounded, explicitly simulated outlook.
     Year is the observed calendar year, not an inferred competition edition/title.
@@ -114,9 +176,10 @@ def trajectory(view,games,key,evaluations=()):
         s=seg["games"];samples.append({"year":seg["year"],"competition":seg["competition"],"games":len(s),
                                       "wins":sum(g["result"]=="V" for g in s),"draws":sum(g["result"]=="E" for g in s),
                                       "losses":sum(g["result"]=="D" for g in s)})
+    outlook=expectation_cycles(games,key,evaluations)
     return {"origin":"fiction","institution":institutional,"year":year,"competition":comp,"samples":samples,
             "unknown":sum(not g.get("competition") for g in games),"board":board,"fans":fans,"target":target,
             "target_basis":len(prior),"fan_target":fan_target,"prior_reputation":prior_reputation,
             "target_note":"Referência simulada de vitórias em cinco resultados, calibrada antes do último placar; não é promessa nem meta oficial.",
             "pressure":({"since":pressure["since"],"risk":pressure["risk"]} if pressure else None),
-            "archive":archive,"feed":feed}
+            "archive":archive,"feed":feed,"expectation_cycles":outlook}

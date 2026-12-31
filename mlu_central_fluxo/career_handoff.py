@@ -149,6 +149,14 @@ def project(journal,view):
     journey=season_objectives.trajectory(view,games,key,extra["evaluations"])
     feed.extend(journey["feed"])
     # The crisis is a continuing context, not a second forced meeting.
+    # Relate a current board conversation to the fixed simulated reference
+    # only when its anchor is not older than that reference. Never change choices.
+    outlook=journey["expectation_cycles"]["current"]
+    if outlook:
+        for c in cases:
+            if (c.get("audience")=="Diretoria" and c["kind"]=="dialogue" and c["status"]=="open"
+                    and not c.get("parent") and c["anchor"]>=outlook["start"]):
+                c["context"]+=f" Referência editorial de {outlook['competition']}: {outlook['wins']} vitória(s) em {outlook['played']}/5 resultados observados; referência da diretoria {outlook['board_target']}. Não é meta oficial."
     for c in cases:
         if (journey["pressure"] and c.get("audience")=="Diretoria" and c["kind"]=="dialogue"
                 and c["status"]=="open" and not c.get("parent") and c["anchor"]>=journey["pressure"]["since"]):

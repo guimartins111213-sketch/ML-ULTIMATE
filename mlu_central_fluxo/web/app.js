@@ -566,12 +566,26 @@ function boardObjectives(){
  const trend=o.confidence>o.previous?"em melhora":o.confidence<o.previous?"em queda":"estável";
  return '<section class="panel"><div class="panel-title"><h2>Avaliação da diretoria</h2>'+badge("SIMULAÇÃO","proposal")+'</div><h3>'+text(o.pressure)+' · '+text(trend)+'</h3><p class="small">Sinal narrativo '+num(o.confidence,2)+' (limite ±0,30); não modifica os indicadores oficiais.</p><p>'+text(o.official)+'</p>'+o.goals.map(g=>'<div class="issue-item"><strong>'+text(g.name)+'</strong><p>'+text(g.detail)+'</p></div>').join("")+'<p class="footnote">Recorte de até cinco resultados observados, incluindo prévias não aplicadas. Não pressupõe metas de título, acesso ou orçamento global.</p></section>';
 }
+function expectationTracker(t,compact){
+ const cycles=t.expectation_cycles;
+ if(!cycles)return "";
+ const c=cycles.current,last=cycles.latest_completed;
+ const outcome=n=>n>0?"Acima da referência":n<0?"Abaixo da referência":"Na referência";
+ const summary=x=>'<strong>'+text(x.competition)+' · '+text(x.year)+'</strong><p>'+text(x.wins)+' vitória(s) em '+text(x.played)+'/5 resultados observados · Diretoria '+text(x.board_target)+' · Torcida '+text(x.fan_target)+'</p>';
+ const verdict=x=>'<p class="small">Diretoria: '+text(outcome(x.board_outcome))+' · Torcida: '+text(outcome(x.fan_outcome))+'</p>';
+ const progress=c?'<div class="issue-item"><small>Expectativa acompanhada desde '+date(c.start)+'</small>'+summary(c)+'<meter min="0" max="5" value="'+text(c.played)+'" aria-label="Resultados observados"></meter><p class="small muted">Referência fixada antes do primeiro placar · '+text(c.basis)+' resultado(s) anteriores'+(c.prior_year_basis?' ('+text(c.prior_year_basis)+' de anos anteriores)':'')+'.</p></div>':"";
+ const previous=last?'<div class="issue-item"><small>Última avaliação da competição · '+date(last.end)+'</small>'+summary(last)+verdict(last)+'</div>':"";
+ const history=!compact&&cycles.history.length?'<details><summary>Memória de expectativas ('+cycles.history.length+')</summary>'+cycles.history.slice().reverse().map(x=>'<div class="issue-item"><small>'+date(x.start)+(x.end?' – '+date(x.end):' · ano anterior, incompleto')+'</small>'+summary(x)+(x.status==="completed"?verdict(x):'<p>Sem avaliação: recorte incompleto, não é compromisso descumprido.</p>')+'</div>').join("")+'</details>':"";
+ const others=!compact?cycles.open.filter(x=>x.id!==c?.id).map(x=>'<div class="issue-item"><small>Acompanhamento de outra competição</small>'+summary(x)+'</div>').join(""):"";
+ if(!progress&&!previous&&!history&&!others)return "";
+ return '<div class="trajectory-expectation">'+progress+previous+others+history+'<p class="footnote">Expectativas editoriais simuladas, não são objetivos oficiais, promessas ou classificação.</p></div>';
+}
 function trajectoryPanel(compact=false){
  const t=handoffData().trajectory;if(!t)return "";
  return '<section class="panel trajectory-panel"><div class="panel-title"><h2>Trajetória da carreira</h2>'+badge("SIMULAÇÃO","proposal")+'</div><strong>'+text(t.institution.club)+' · '+text(t.institution.manager)+'</strong><p class="small muted">Ano observado: '+text(t.year)+' · '+text(t.competition||"Competição não confirmada")+'</p>'+
  '<div class="trajectory-state"><div><small>Diretoria</small><strong>'+text(t.board)+'</strong></div><div><small>Torcida</small><strong>'+text(t.fans)+'</strong></div></div>'+
- (t.target===null?'<p>Sem amostra suficiente da competição para calibrar expectativas.</p>':'<p>Referência de vitórias em cinco resultados: <strong>Diretoria '+t.target+' · Torcida '+t.fan_target+'</strong></p><p class="small muted">'+t.target_basis+' resultado(s) anterior(es) da competição. '+text(t.target_note)+'</p>')+
- (t.pressure?'<p class="callout">Cobrança acompanhada desde '+date(t.pressure.since)+'. Não é decisão oficial sobre o cargo.</p>':'')+
+ (t.expectation_cycles?.current||t.expectation_cycles?.latest_completed?"":t.target===null?'<p>Sem amostra suficiente da competição para calibrar expectativas.</p>':'<p>Referência de vitórias em cinco resultados: <strong>Diretoria '+t.target+' · Torcida '+t.fan_target+'</strong></p><p class="small muted">'+t.target_basis+' resultado(s) anterior(es) da competição. '+text(t.target_note)+'</p>')+
+ expectationTracker(t,compact)+(t.pressure?'<p class="callout">Cobrança acompanhada desde '+date(t.pressure.since)+'. Não é decisão oficial sobre o cargo.</p>':'')+
  (compact?((t.archive.length?'<div class="trajectory-milestone"><small>Último marco · '+date(t.archive.at(-1).date)+'</small><strong>'+text(t.archive.at(-1).title)+'</strong></div>':"")+link("Ver trajetória e memória","bastidores","secondary small")):(t.institution.leaders.length?'<p class="small muted">'+t.institution.leaders.map(a=>text(a.role+": "+a.name)).join(" · ")+' · papéis estabelecidos na carreira; diálogos simulados.</p>':'')+'<details><summary>Campanhas por competição e ano</summary>'+ (t.samples.length?t.samples.slice().reverse().map(x=>'<div class="issue-item"><strong>'+text(x.competition)+' · '+text(x.year)+'</strong><p>'+x.games+' resultados disponíveis · '+x.wins+' V / '+x.draws+' E / '+x.losses+' D</p></div>').join(""):'<p>Sem competições vinculadas.</p>')+'<p class="small muted">'+t.unknown+' resultado(s) sem competição confirmada. Não é tabela oficial.</p></details><details><summary>Memória histórica ('+t.archive.length+')</summary>'+(t.archive.length?t.archive.slice().reverse().map(x=>'<div class="issue-item"><small>'+date(x.date)+'</small><h3>'+text(x.title)+'</h3><p>'+text(x.text)+'</p></div>').join(""):'<p>Nenhum marco atingido nos registros disponíveis.</p>')+'</details>')+'</section>';
 }
 function relationshipPanel(compact=false){

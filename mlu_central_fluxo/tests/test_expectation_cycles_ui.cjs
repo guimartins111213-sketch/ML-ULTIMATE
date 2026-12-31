@@ -1,0 +1,17 @@
+"use strict";
+const A=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path"),vm=require("node:vm");
+const source=fs.readFileSync(path.join(__dirname,"../web/app.js"),"utf8");
+const ctx=vm.createContext({text:v=>String(v),date:v=>v});
+vm.runInContext(source.slice(source.indexOf("function expectationTracker("),source.indexOf("function trajectoryPanel(")),ctx);
+const base={id:"current",competition:"Liga fictícia",year:"2031",start:"2031-01-10",played:2,wins:1,board_target:3,fan_target:4,basis:6,prior_year_basis:4};
+const partial={...base,id:"old",year:"2030",status:"previous_year_partial",end:null,board_outcome:null,fan_outcome:null};
+const completed={...base,id:"done",played:5,wins:4,status:"completed",end:"2031-01-05",board_outcome:1,fan_outcome:0};
+ctx.t={expectation_cycles:{current:base,latest_completed:completed,open:[base,{...base,id:"cup",competition:"Copa fictícia"}],history:[partial,completed]}};
+const compact=vm.runInContext("expectationTracker(t,true)",ctx), full=vm.runInContext("expectationTracker(t,false)",ctx);
+A.match(compact,/1 vitória\(s\) em 2\/5 resultados observados/);
+A.match(compact,/Acima da referência/);A.match(compact,/não são objetivos oficiais/);
+A.doesNotMatch(compact,/Memória de expectativas/);
+A.match(full,/Memória de expectativas \(2\)/);
+A.match(full,/recorte incompleto, não é compromisso descumprido/);
+A.match(full,/Copa fictícia/);
+console.log("EXPECTATIVAS UI | progresso, avaliação, histórico incompleto e outra competição");
