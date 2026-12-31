@@ -9,7 +9,7 @@ def build(output):
     output.mkdir(parents=True, exist_ok=True)
     for folder, names in (
         (ROOT / "demo", ("index.html", "demo.js", "demo.css", "fixtures.js", "stadium.webp")),
-        (ROOT / "mlu_central_fluxo/web", ("matchday.js", "matchday.css", "storylets.js")),
+        (ROOT / "mlu_central_fluxo/web", ("matchday.js", "matchday.css", "storylets.js", "editorial-estadio.webp", "editorial-imprensa.webp", "editorial-torcida.webp", "editorial-vestiario.webp")),
     ):
         for name in names:
             shutil.copyfile(folder / name, output / name)

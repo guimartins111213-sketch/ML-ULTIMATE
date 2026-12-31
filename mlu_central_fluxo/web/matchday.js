@@ -220,6 +220,27 @@
     return k==="press" && /response/.test(row.class||"") ? "quote" :
       ({match:"match",news:"report",press:"interview",fans:"voices",board:"bulletin",goal:"commitment",market:"transfer",backstage:"internal"}[k]||"report");
   }
+  // Local, generated editorial illustrations: no player likeness or documentary claim.
+  const ART = Object.freeze({
+    news: ["editorial-estadio.webp","Estádio ao entardecer"],
+    press: ["editorial-imprensa.webp","Microfones de uma sala de imprensa vazia"],
+    fans: ["editorial-torcida.webp","Arquibancada com cachecóis e bandeiras"],
+    backstage: ["editorial-vestiario.webp","Vestiário vazio com material de treino"]
+  });
+  function illustration(row, used = new Set()) {
+    const k=kind(row), c=row.class||"";
+    if(row.private || row.historical || row.squadSource || row.marketSource ||
+       ["analysis","fact","ocr_fact","continuous_fact"].includes(c)) return null;
+    if(k==="news" && !["qwen_editorial","news"].includes(c))return null;
+    if(k==="backstage" && !/Comissão|Elenco|Vestiário|Preparação/i.test(row.audience||row.story?.audience||""))return null;
+    const entry=ART[k];if(!entry||used.has(entry[0]))return null;
+    used.add(entry[0]);
+    return {file:entry[0],alt:entry[1],caption:"Imagem ilustrativa · gerada por IA · não retrata o acontecimento"};
+  }
+  function illustrationMarkup(art) {
+    if(!art)return "";
+    return '<figure class="editorial-art"><img src="'+escape(art.file)+'" width="720" height="405" loading="lazy" decoding="async" alt="'+escape(art.alt)+'"><figcaption>'+escape(art.caption)+'</figcaption></figure>';
+  }
   function page(rows, index, size=24) {
     const pages=Math.max(1,Math.ceil(rows.length/size)), current=Math.max(0,Math.min(pages-1,Number.isInteger(index)?index:0));
     return {rows:rows.slice(current*size,(current+1)*size),current,pages,total:rows.length};
@@ -243,7 +264,7 @@
       return '<div class="md-indicator"><div><strong>'+escape(v.label)+'</strong><span class="md-trend '+(diff>0?"positive":diff<0?"negative":"neutral")+'">'+trend+'</span></div><div class="md-indicator-value"><b>'+signed(projected)+'</b><small>Δ '+signed(d)+' vs. base</small></div><meter min="-5" max="5" value="'+projected+'" aria-label="'+escape(v.label)+' simulado"></meter></div>';
     }).join("")+'</div>';
   }
-  const api = Object.freeze({escape, chronology, cover, editorial, groups, kind, desk, highlights, evidenceRole, format, page, commitment, indicators});
+  const api = Object.freeze({escape, chronology, cover, editorial, groups, kind, desk, highlights, evidenceRole, format, illustration, illustrationMarkup, page, commitment, indicators});
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.MLUMatchday = api;
 })(globalThis);

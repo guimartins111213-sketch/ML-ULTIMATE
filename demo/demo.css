@@ -15,3 +15,26 @@ article{background:#1c2b29;border-radius:12px}article h2{font-size:1.36rem;lette
 .choice small{display:block;color:#bed3c6;margin-top:.35rem;font-size:.85rem}
 .impact .md-indicators{grid-template-columns:1fr}.md-timeline .md-event h2{font-size:1.3rem}
 @media(max-width:760px){.demo-grid{grid-template-columns:1fr;gap:.8rem}.demo-form{gap:.4rem}.demo-form>div{padding:.65rem .45rem}.demo-form span{font-size:.75rem}header,main{padding-inline:1rem}header>span{font-size:.75rem}nav{margin-bottom:.7rem}.md-cover h2{font-size:1.35rem}.demo-grid aside{display:contents}}
+
+/* Mobile club newsroom, same assets and formats as the local Hub. */
+:root{--muted:#bcc8cb}
+body{background:#13181a;color:#f4f3f0}
+header{border-bottom:1px solid #3c3436}
+.brand{color:#f66d70}
+nav{background:#13181af2;border-bottom-color:#443337}
+nav a[aria-current]{background:#da424d;color:#fff;border-color:#da424d}
+.demo-grid{grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:1.35rem}
+.demo-grid article[data-kind=news]{background:#22282a}
+.demo-grid article[data-kind=news] h2{font-family:Georgia,serif;font-size:clamp(1.65rem,4vw,2.35rem)}
+.demo-editorial{padding:0;background:#202729}
+.demo-editorial .label{letter-spacing:.02em;font-size:.72rem;line-height:1.4}
+.demo-editorial .editorial-masthead{align-items:flex-start}
+.demo-editorial .editorial-masthead .label{max-width:100%;color:#d6c2bc}
+.demo-editorial-body h2{margin:.65rem 0}
+.demo-editorial-body .quote{color:#e2e4e1}
+.demo-link{color:#f9c6c7;text-underline-offset:.3em}
+.demo-grid article[data-kind=fans]{background:#302426}
+.demo-grid article[data-kind=press]{background:#262536}
+.demo-form>div{background:#202729;border-color:#3b4446}
+.demo-caption{color:#bfc7c7}
+@media(max-width:760px){.demo-grid{grid-template-columns:1fr;gap:.75rem}.demo-editorial-body h2{font-size:1.4rem}.demo-form{margin-bottom:1.5rem}}

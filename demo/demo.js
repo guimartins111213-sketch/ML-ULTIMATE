@@ -19,8 +19,13 @@ function save() {
   catch {document.querySelector("#notice").textContent="Armazenamento indisponível. As escolhas ficam nesta aba.";}
 }
 const go=(route,label)=>'<a class="demo-link" href="#'+route+'">'+esc(label)+'</a>';
+let editionArt=new Set();
 function card(label,title,body,action="",kind="news") {
-  return '<article class="md-type" data-kind="'+kind+'"><span class="label">'+esc(label)+'</span><h2>'+esc(title)+'</h2><p class="quote">'+esc(body)+'</p>'+action+'</article>';
+  const sample={class:({news:"news",press:"press",fans:"editorial_reaction",backstage:"storylet",board:"storylet",goal:"reaction"})[kind]||"news",
+    audience:kind==="backstage"?"Comissão técnica":kind==="board"?"Diretoria":null,target:kind==="goal"?"demo":null};
+  const desk=hub.desk(sample);
+  const art=["news","press","fans","backstage"].includes(kind)?hub.illustration(sample,editionArt):null;
+  return '<article class="md-type editorial-card demo-editorial" data-kind="'+kind+'" data-format="'+hub.format(sample)+'">'+hub.illustrationMarkup(art)+'<div class="demo-editorial-body"><div class="editorial-masthead"><div class="editorial-desk"><strong>'+esc(desk.name)+'</strong><small>'+esc(desk.section)+'</small></div><span class="label">'+esc(label)+'</span></div><h2>'+esc(title)+'</h2><p class="quote">'+esc(body)+'</p>'+action+'</div></article>';
 }
 const labels=[["board","Diretoria"],["squad","Elenco"],["dressing_room","Vestiário"],["fans","Torcida"],["press","Imprensa"]].map(([id,label])=>({id,label,value:0}));
 function impact(rows, model) {
@@ -37,6 +42,7 @@ function nextCard(model) {
   return state.count<matches.length?card("DEMONSTRAÇÃO","Próxima evidência","Carregue um resultado fictício já definido para observar a evolução do clube.",'<button class="primary" id="advance">Carregar resultado de exemplo</button>',"goal"):card("DEMONSTRAÇÃO","Todos os exemplos carregados","Consulte o histórico ou reinicie a demonstração.", "", "goal");
 }
 function render() {
+  editionArt=new Set();
   const rows=matches.slice(0,state.count), m=rows.at(-1);
   const model=engine.replay(rows,state.journal,club), event=model.active[0], editorial=hub.editorial(m,rows,model.log,Object.keys(state.answers));
   const route=location.hash.slice(1)||"central";

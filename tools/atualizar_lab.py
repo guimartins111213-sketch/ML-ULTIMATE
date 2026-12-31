@@ -73,7 +73,7 @@ def main():
     repo=Path(__file__).resolve().parents[1]
     source=repo/"mlu_central_fluxo"
     origins=[json.loads(read(repo/"tools"/name)) for name in (
-        "manifest_base.json","manifest_ciclo_712c.json","manifest_ciclo_f420.json","manifest_ciclo_2145.json","manifest_ciclo_bd47.json","manifest_ciclo_7d8d.json","manifest_ciclo_44e3.json","manifest_ciclo_5768.json","manifest_ciclo_e50a.json","manifest_ciclo_161f.json","manifest_ciclo_3fc3.json","manifest_ciclo_1a71.json","manifest_ciclo_dbf3.json","manifest_ciclo_8d45.json","manifest_ciclo_2244.json","manifest_ciclo_8331.json","manifest_ciclo_8093.json","manifest_ciclo_4393.json","manifest_ciclo_e8eb.json","manifest_ciclo_46d3.json","manifest_ciclo_fb7a.json","manifest_ciclo_a17a.json")]
+        "manifest_base.json","manifest_ciclo_712c.json","manifest_ciclo_f420.json","manifest_ciclo_2145.json","manifest_ciclo_bd47.json","manifest_ciclo_7d8d.json","manifest_ciclo_44e3.json","manifest_ciclo_5768.json","manifest_ciclo_e50a.json","manifest_ciclo_161f.json","manifest_ciclo_3fc3.json","manifest_ciclo_1a71.json","manifest_ciclo_dbf3.json","manifest_ciclo_8d45.json","manifest_ciclo_2244.json","manifest_ciclo_8331.json","manifest_ciclo_8093.json","manifest_ciclo_4393.json","manifest_ciclo_e8eb.json","manifest_ciclo_46d3.json","manifest_ciclo_fb7a.json","manifest_ciclo_a17a.json","manifest_ciclo_795d.json")]
     new=json.loads(read(source/"MANIFEST.json"))
     current=json.loads(read(target/"MANIFEST.json"))
     # Each destination has its own rollback, leaving older backups intact.
@@ -97,7 +97,8 @@ def main():
         if old["files"].get(k)==h:continue
         p=Path(k)
         require(not p.is_absolute() and ".." not in p.parts and "\\" not in k and ":" not in k,"Caminho inválido.")
-        require(p.parts[0]!="data" and p.parts[:2]!=("web","evidencias") and p.suffix in (".py",".cjs",".js",".css",".html",".cmd",".txt"),"Somente código/texto permitido: "+k)
+        artwork=k in {"web/editorial-"+name+".webp" for name in ("estadio","imprensa","torcida","vestiario")}
+        require(artwork or (p.parts[0]!="data" and p.parts[:2]!=("web","evidencias") and p.suffix in (".py",".cjs",".js",".css",".html",".cmd",".txt")),"Somente código/texto e ilustrações editoriais autorizadas: "+k)
         patch[k]=read(source/p)
     for k,b in patch.items():require(sha(b)==new["files"][k],"Payload corrompido.")
     lock=target/".base_update.lock"
@@ -133,7 +134,7 @@ def main():
             for k in patch:
                 f=target/k
                 if f.exists():require(sha(read(f)) in {old["files"].get(k),new["files"][k]},"Não sobrescrever versão desconhecida: "+k)
-            if old not in [json.loads(read(repo/"tools"/name)) for name in ("manifest_ciclo_e8eb.json","manifest_ciclo_46d3.json","manifest_ciclo_fb7a.json","manifest_ciclo_a17a.json")]:
+            if old not in [json.loads(read(repo/"tools"/name)) for name in ("manifest_ciclo_e8eb.json","manifest_ciclo_46d3.json","manifest_ciclo_fb7a.json","manifest_ciclo_a17a.json","manifest_ciclo_795d.json")]:
                 downgrade_compatible(lab)
             undo(saved);require(state_hashes(lab)==protected,"Estado protegido mudou.")
             backup.unlink()

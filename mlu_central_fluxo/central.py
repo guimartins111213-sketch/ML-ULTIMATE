@@ -291,7 +291,7 @@ def handler_factory(base, port, file_manifest):
     worker=capture_inbox.Worker(base,sys.modules[__name__])
     routes={"/matchday.js":base/"web/matchday.js","/matchday.css":base/"web/matchday.css","/":base/"web/index.html","/index.html":base/"web/index.html","/app.css":base/"web/app.css","/app.js":base/"web/app.js","/storylets.js":base/"web/storylets.js","/narrative_memory.js":base/"web/narrative_memory.js"}
     for k in file_manifest:
-        if k.startswith(("web/fonts/","web/evidencias/")):
+        if k.startswith(("web/fonts/","web/evidencias/")) or k in {"web/editorial-"+name+".webp" for name in ("estadio","imprensa","torcida","vestiario")}:
             routes["/"+k[4:]]=base/k
     class Handler(BaseHTTPRequestHandler):
         server_version="MLU-Central-C-Memoria"

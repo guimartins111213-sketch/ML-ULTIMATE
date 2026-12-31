@@ -282,9 +282,10 @@ function editorialCard(item,used=new Set(),lead=false){
  const source=desk.source;
  const route=item.handoff?"preparacao":item.squadPlayer?"elenco":["backstage","board","goal"].includes(kind)||c==="storylet"||c==="reaction"?"bastidores":kind==="press"?(item.batch?"coletiva/lote/"+item.batch:legacy?"coletiva":"coletiva/r16"):kind==="market"||item.marketDeal?"mercado":item.batch?"partidas/lote/"+item.batch:legacy?"partidas/r15":"partidas/r16";
  const media=editorialMedia(item,used),format=globalThis.MLUMatchday.format(item);
+ const art=media?null:globalThis.MLUMatchday.illustration(item,used);
  const status=item.story?.status?narrativeStatus(item.story):"";
  return '<article class="panel news-card md-type editorial-card '+(media?"hub-feature":"")+(lead?" editorial-lead":"")+'" data-format="'+format+'" data-kind="'+kind+'" data-event-id="'+text(item.id)+'">'+
- (media?'<a class="hub-evidence" href="#'+route+'"><img loading="lazy" alt="'+text(media.label)+' — captura do jogo" src="'+text(media.url)+'"><span>'+text(media.label)+' · captura do PES</span></a>':"")+
+ (media?'<a class="hub-evidence" href="#'+route+'"><img loading="lazy" decoding="async" alt="'+text(media.label)+' — captura do jogo" src="'+text(media.url)+'"><span>'+text(media.label)+' · captura do PES</span></a>':globalThis.MLUMatchday.illustrationMarkup(art))+
  '<div class="hub-news-body"><div class="editorial-masthead"><div class="editorial-desk"><strong>'+text(desk.name)+'</strong><small>'+text(desk.section)+'</small></div>'+badge(source,kind==="match"||item.squadSource||item.marketSource?"fact":"proposal")+'</div><h2>'+text(item.title)+'</h2>'+
  (response?'<blockquote class="editorial-quote">“'+text(item.text)+'”</blockquote>':'<p>'+text(item.text)+'</p>')+
  (status?'<div class="editorial-status">'+text(status)+'</div>':"")+
