@@ -121,12 +121,14 @@ def age(now,then):
     return max(0,(day(now)-day(then)).days)
 
 def dialogue_candidates(view,key):
-    games=results(view);catalog={};last=None;last_index=-99;counts={};rare_index=-99;rare_date=None
+    games=results(view);catalog={};last=None;last_index=-99;counts={};rare_index=-99;rare_date=None;win_run=0;featured_win_run=False
     # First post-R16 opportunity, then at least 3 accepted results and 9 career days apart.
     # No RNG, no wall clock, no generation from page visits, no forced crises.
     anchor=view.get("factual",{}).get("next_match",{}).get("match_id")
     boundary=next((i for i,m in enumerate(games) if m["id"]==anchor),len(games) if anchor else -1)
     for i,m in enumerate(games):
+        if m["result"]=="V":win_run+=1
+        else:win_run=0;featured_win_run=False
         if i<=boundary or i-last_index<3 or (last and age(m["date"],last)<9):continue
         recent=games[max(0,i-2):i+1];trend="".join(x["result"] for x in recent)
         if trend.count("D")>=2:
@@ -168,10 +170,11 @@ def dialogue_candidates(view,key):
             if all(x["result"]!="V" for x in previous):
                 rare=True;title="Pauta especial: uma vitória após o recorte sem vencer"
                 question="Depois de três resultados disponíveis sem vitória, o placar contra "+m["opponent"]+" mudou. O que pretende consolidar a partir daqui?"
-            elif all(x["result"]=="V" for x in previous):
+            elif all(x["result"]=="V" for x in previous) and not featured_win_run:
                 rare=True;title="Pauta especial: continuidade em alta"
-                question="Quatro vitórias nos registros disponíveis levantam uma questão: o que vale preservar, mesmo que o próximo resultado seja diferente?"
-            if rare:rare_index=i;rare_date=m["date"]
+                featured_win_run=True
+                question=str(win_run)+" vitórias seguidas nos registros disponíveis. O que vale preservar, mesmo que o próximo resultado seja diferente?"
+            if rare:rare_index=i;rare_date=m["date"];featured_win_run=True
         k=key("dialogue",m["id"],m["source"])
         catalog[k]={"id":k,"kind":"dialogue","title":title,"detail":question,"actor":person,"rare":rare,
                     "context":"Resultados recentes: "+trend+" (V/E/D) · R"+str(m["round"])+". Cena inteiramente simulada.",
@@ -179,7 +182,7 @@ def dialogue_candidates(view,key):
                     "personality":person["style"],"choices":{**CHOICES},"severity_base":severity,"half_life":half,"public":public}
         # Suppress only later routine slots in stable form. Keep all candidate
         # identities and historically saved decisions, including skipped slots.
-        catalog[k]["quiet"]=not rare and count>=2 and len(set(trend))==1 and (trend=="VVV" or count%2==1) and trend!="DDD"
+        catalog[k]["quiet"]=not rare and count>=2 and len(set(trend))==1 and (count%4!=0 if trend=="VVV" else count%2==1) and trend!="DDD"
         last=m["date"];last_index=i
     return games,catalog
 

@@ -35,3 +35,12 @@ A.match(M.editorial(zero,[zero]).question,/0–0/);
 A.match(M.editorial(loss,[loss]).question,/3 gols de diferença/);
 A.doesNotMatch(streak.fan,/R14.*R15.*R16/);
 A.match(streak.fan,/empates/);
+// Streak reporting grows with evidence; later results cannot rewrite earlier headlines.
+const long=Array.from({length:12},(_,i)=>({...match(13+i,"Fictício "+i,1,0),date:new Date(Date.UTC(2030,0,1+i*4)).toISOString().slice(0,10)}));
+const headlines=long.map(m=>M.editorial(m,long));
+A.match(headlines[2].title,/três vitórias/);
+A.match(headlines[11].title,/12 vitórias/);
+A.equal(headlines[11].source_refs.length,12);
+A.equal(new Set(headlines.slice(3).map(x=>x.question)).size,9);
+A.deepEqual(M.editorial(long[5],long.slice(0,6)),headlines[5]);
+console.log("CALIBRAÇÃO EDITORIAL OK | sequência longa com contagem real e perguntas alternadas");

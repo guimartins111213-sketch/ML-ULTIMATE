@@ -64,13 +64,28 @@
       fan = "Na arquibancada fictícia, o placar anterior serve de referência, sem presumir que as equipes jogaram da mesma forma.";
       question = "Comparando o placar da R" + olderRival.round + " com este reencontro com " + rival + ", qual é a sua leitura do momento?";
     } else if (last.length === 3 && new Set(trend).size === 1) {
+      const streak = [...past,match].reverse();
+      const firstDifferent=streak.findIndex(m=>outcome(m)!==current);
+      const run=firstDifferent<0?streak.length:firstDifferent;
       last.forEach(reference);
       const label = {V:"vitórias",E:"empates",D:"derrotas"}[current];
-      title = club + " diante de " + rival + ": três " + label + " nos registros disponíveis";
-      memory = "Resultados observados: " + last.map(result).join("; ") + ". Não comprova rodadas intermediárias ausentes.";
+      title = club + " diante de " + rival + ": " + (run===3?"três":run) + " " + label + " nos registros disponíveis";
+      // The full run is evidenced; only the latest three scores are printed.
+      streak.slice(0,run).forEach(reference);
+      memory = (run>3?"Sequência de "+run+" resultados disponíveis. Últimos três: ":"Resultados observados: ") + last.map(result).join("; ") + ". Não comprova rodadas intermediárias ausentes.";
       reaction = current === "V" ? "Confiança em alta na conversa fictícia" : current === "E" ? "O debate é transformar pontos em vitórias" : "A sequência registrada aumenta a cobrança fictícia";
       fan = current === "V" ? "A torcida fictícia valoriza os três resultados positivos." : current === "E" ? "A torcida fictícia debate como transformar empates em vitórias." : "A torcida fictícia pede uma resposta coletiva, sem inventar protestos.";
-      question = "Os três resultados disponíveis são " + label + ". Após enfrentar " + rival + ", qual será a prioridade?";
+      question = (run===3?"Os três resultados disponíveis são ":"A sequência disponível chegou a "+run+" ")+label+". Após enfrentar "+rival+", qual será a prioridade?";
+      if(run>3){
+        const phrases={
+          V:["O que precisa manter mesmo quando o resultado mudar?","Qual aspecto ainda precisa evoluir apesar da sequência?","Como administrar as expectativas sem prometer mais vitórias?"],
+          E:["Que prioridade ajudaria a transformar o próximo empate em vitória?","O que ainda precisa ser avaliado antes de mudar a abordagem?","Como manter o que funciona e buscar um resultado diferente?"],
+          D:["Que mudança concreta pretende avaliar na preparação?","Como preservar a confiança do grupo sem prometer resultados?","Qual será o critério para avaliar a reação nos próximos jogos?"]
+        };
+        question="Após "+run+" "+label+" disponíveis e o jogo contra "+rival+", "+phrases[current][(run-4)%3].replace(/^./,c=>c.toLowerCase());
+        reaction=current==="V"?"A sequência chega a "+run+" vitórias":current==="E"?run+" empates prolongam o debate":run+" derrotas mantêm a cobrança em pauta";
+        fan="No debate fictício, o recorte de "+run+" "+label+" "+(current==="V"?"alimenta expectativas sem garantir o próximo placar.":current==="E"?"pede reflexão sobre a continuidade.":"mantém a atenção na recuperação, sem presumir crise interna.");
+      }
     } else if (previous && outcome(previous) !== current) {
       memory = "A leitura editorial compara com " + reference(previous) + ".";
       title = club + (current === "V" ? " vence " + where : current === "D" ? " perde " + where + " após outro resultado" : " soma um empate " + where) + " diante de " + rival;

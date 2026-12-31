@@ -88,8 +88,30 @@ def project(journal,known):
         result=bool(m and m["status"]!="scheduled_unconfirmed")
         if m:linked.add(m["id"])
         fixtures.append({**r,"match":m,"display_status":"Resultado existente · data divergente (conferir)" if result and r["date"]!=m["date"] else "Resultado existente · não reaplicado" if result else "Adiado · aguardando nova data" if r["status"]=="postponed" else "Data passada · sem resultado associado" if last and r["date"]<last else "Agenda informada"})
+    # Only a 1:1 correspondence is offered. Never infer competition or write
+    # a link from GET; the existing calendar POST requires user confirmation.
+    def compatible(r,m):
+        return (m["status"]!="scheduled_unconfirmed" and r["date"]==m["date"]
+                and identity(r["opponent"])==identity(m["opponent"]) and r["venue"]==m["venue"]
+                and (not m["competition"] or identity(r["competition"])==identity(m["competition"])))
+    candidates={}
+    for r in fixtures:
+        if r["status"]!="scheduled" or r["match"] or r["venue"]=="unknown":continue
+        matches=[m for m in known.values() if m["id"] not in linked and compatible(r,m)]
+        if len(matches)==1:candidates[r["id"]]=matches[0]
+    links=[]
+    for r in fixtures:
+        m=candidates.get(r["id"])
+        if not m:continue
+        # Reject ambiguous competing fixtures even if a competing fixture had
+        # multiple possible results and was not included in candidates.
+        if sum(x["status"]=="scheduled" and not x["match"] and compatible(x,m) for x in fixtures)!=1:continue
+        row={k:r[k] for k in FIELDS}
+        row.update(match_ref=m["id"],observed=max(r["observed"],m["date"]))
+        links.append({"fixture_id":r["id"],"match_id":m["id"],"row":row})
+        r["display_status"]="Resultado compatível · confirmar vínculo"
     for m in known.values():
         if m["id"] not in linked:fixtures.append({"id":"reference:"+m["id"],"kind":"reference","code":"R"+str(m["round"]),"competition":m["competition"],"opponent":m["opponent"],"venue":m["venue"],"date":m["date"],"source":m["source"],"match":m,"display_status":"Agenda de referência · a confirmar" if m["status"]=="scheduled_unconfirmed" else "Resultado existente"})
     fixtures.sort(key=lambda r:(r["date"] is None,r["date"] or "",r["id"]))
     upcoming=[r for r in fixtures if r["date"] and (not last or r["date"]>=last) and (not r.get("match") or r["match"]["status"]=="scheduled_unconfirmed") and r.get("status")!="postponed"]
-    return {"revision":journal["revision"],"rows":journal["rows"],"fixtures":fixtures,"windows":windows,"last_result":last,"next":upcoming[0] if upcoming else None,"known":list(known.values())}
+    return {"revision":journal["revision"],"rows":journal["rows"],"fixtures":fixtures,"windows":windows,"last_result":last,"next":upcoming[0] if upcoming else None,"known":list(known.values()),"link_suggestions":links}

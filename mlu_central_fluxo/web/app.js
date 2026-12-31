@@ -570,7 +570,7 @@ function preparationView(){
  const h=handoffData(),c=calendarData(),n=c.next;
  return '<div class="two-col"><div class="stack"><section class="panel"><h2>Preparação da próxima partida</h2>'+
  (n?'<div class="next-name">'+text(n.opponent)+'</div><p>'+date(n.date)+' · '+text(venueLabels[n.venue]||"Mando a conferir")+' · '+text(n.competition||"Competição a conferir")+'</p><small>'+text(n.display_status)+'</small>':'<p>Sem próxima partida registrada na agenda. Não é necessário preencher o calendário para continuar jogando.</p>')+
- '<p>O calendário orienta a preparação, mas a carreira só avança com novas evidências. Não há escalação ou recuperação presumida.</p><div class="actions">'+link("Importar resultado quando jogar","importacoes")+link("Conferir calendário","agenda","secondary")+'</div></section>'+handoffCases()+'</div><div class="stack"><section class="panel"><h2>Condições a conferir no PES</h2>'+
+ '<p>O calendário orienta a preparação, mas a carreira só avança com novas evidências. Não há escalação ou recuperação presumida.</p><div class="actions">'+link("Importar resultado quando jogar","importacoes")+link("Conferir calendário","agenda","secondary")+'</div></section>'+calendarLinkPanel()+handoffCases()+'</div><div class="stack"><section class="panel"><h2>Condições a conferir no PES</h2>'+
  (h.availability.length?h.availability.map(p=>'<div class="issue-item"><strong>'+text(p.player)+'</strong><p>'+text(p.status)+'</p></div>').join(""):'<p>Nenhum impedimento ou chegada pendente nos registros atuais. Isso não confirma disponibilidade do elenco.</p>')+
  link("Ver elenco","elenco","secondary small")+'</section><section class="panel"><h2>Mercado e janela</h2>'+
  (h.windows.length?h.windows.map(w=>'<p>'+text(w.code)+' · '+date(w.date)+' a '+date(w.end)+'</p>').join(""):'<p>Sem janela observada para a próxima data.</p>')+
@@ -586,9 +586,27 @@ async function saveHandoff(c,k){
   const b=await r.json();if(!r.ok)throw Error(b.error);data.handoff=b;delete handoffDrafts[c];handoffMessage="Decisão guardada e conferida no sandbox.";
  }catch(e){handoffMessage=e.message}finally{handoffBusy=false;render()}
 }
+function calendarLinkPanel(){
+ const rows=calendarData().link_suggestions||[];
+ if(!rows.length)return "";
+ return '<section class="panel"><h2>Vincular resultado à agenda</h2><p>Data, adversário e mando coincidem. Confirme apenas se for o mesmo compromisso no PES. A competição não é presumida.</p>'+rows.slice().reverse().map(x=>'<div class="issue-item"><strong>'+text(x.row.opponent)+' · '+date(x.row.date)+'</strong><p>'+text(x.row.competition)+' · '+text(venueLabels[x.row.venue])+'</p><button class="btn secondary small" data-calendar-link="'+text(x.fixture_id)+'" '+(agendaBusy?"disabled":"")+'>Confirmar vínculo</button></div>').join("")+'<p role="status">'+text(agendaMessage)+'</p></section>';
+}
+async function confirmCalendarLink(id){
+ if(agendaBusy||data.integrity.mode!=="lab_verified")return;
+ const c=calendarData(),suggestion=(c.link_suggestions||[]).find(x=>x.fixture_id===id);
+ if(!suggestion)return;
+ agendaBusy=true;agendaMessage="Confirmando vínculo…";render();
+ try{
+   const r=await fetch("/api/calendar",{method:"POST",headers:{"Content-Type":"application/json","X-MLU-Calendar":"1"},body:JSON.stringify({expected:c.revision,row:suggestion.row})});
+   const b=await r.json();if(!r.ok)throw Error(b.error);
+   data.calendar=b;agendaMessage="Resultado vinculado. Agenda e acompanhamento atualizados.";await loadView(false);
+ }catch(e){agendaMessage="Não foi possível confirmar: "+e.message}
+ finally{agendaBusy=false;render()}
+}
 function nextPreparation(){
  const h=handoffData(),c=calendarData(),n=c.next;
  if(continuous().batches.some(b=>["review","blocked","waiting","queued"].includes(b.status)))return ["Conferir lote pendente","importacoes","Há capturas a acompanhar antes de usar o próximo resultado."];
+ if(c.link_suggestions?.length)return ["Conferir vínculo da agenda","preparacao","Há um resultado compatível com um compromisso; confirme com um clique, se for o mesmo jogo."];
  if(h.cases.some(x=>x.status==="open"&&x.kind!=="prep"))return ["Responder pauta do clube","preparacao","Há uma reunião complementar contextualizada. Pode jogar normalmente."];
  if(n&&h.cases.some(x=>x.kind==="prep"&&x.status==="open"))return ["Preparar "+n.opponent,"preparacao","Revise a agenda e as condições registradas antes do próximo jogo."];
  return ["Importar / acompanhar","importacoes",n?"Preparação disponível; importe o resultado quando jogar naturalmente.":"Aguardando nova partida real; a agenda é opcional."];
@@ -625,7 +643,7 @@ function agendaView(){
  const c=calendarData(),r=c.rows.find(x=>x.id===agendaEdit)||{},w=data.integrity.mode==="lab_verified"&&!!data.calendar&&!c.error;
  const input=(id,label,v,type="text")=>'<label>'+label+'<input id="agenda-'+id+'" type="'+type+'" value="'+text(v??"")+'"></label>';
  const sel=(id,label,opts,v)=>'<label>'+label+'<select id="agenda-'+id+'">'+Object.entries(opts).map(([k,n])=>'<option value="'+text(k)+'" '+(k===v?"selected":"")+'>'+text(n)+'</option>').join("")+'</select></label>';
- return '<div class="two-col"><div class="stack">'+auxPanel()+'<section class="panel"><h2>Registrar ou atualizar agenda</h2><p>Use um código estável por compromisso (ex.: rodada da competição). Reutilize o código ao adiar ou remarcar. A data observada é a data do PES em que a informação foi conferida.</p>'+
+ return '<div class="two-col"><div class="stack">'+calendarLinkPanel()+auxPanel()+'<section class="panel"><h2>Registrar ou atualizar agenda</h2><p>Use um código estável por compromisso (ex.: rodada da competição). Reutilize o código ao adiar ou remarcar. A data observada é a data do PES em que a informação foi conferida.</p>'+
  (c.error?'<p>'+text(c.error)+'</p>':'')+'<div class="market-fields stack">'+sel("kind","Tipo",{fixture:"Partida",window:"Janela de transferências"},r.kind)+input("code","Código único (inclua o ano, ex.: 2028-R1)",r.code)+input("competition","Competição (partida)",r.competition)+input("opponent","Adversário (partida)",r.opponent||(auxFor==="agenda"?auxChoice:""))+sel("venue","Mando",venueLabels,r.venue||"unknown")+sel("status","Estado",{scheduled:"Agendada",postponed:"Adiada sem data",window:"Janela observada"},r.status)+input("date","Data da partida / início da janela",r.date||(auxFor==="agenda"?inferredDate():""),"date")+input("end","Fim da janela",r.end,"date")+input("observed","Data da observação no PES",r.observed,"date")+input("source","Evidência",auxFor==="agenda"?auxReference():"")+sel("match","Resultado ou agenda existente (opcional)",Object.fromEntries([["","Não vincular"],...c.known.map(m=>[m.id,"R"+m.round+" · "+m.date+" · "+m.opponent])]),r.match_ref||"")+'</div><button class="btn" id="agenda-save" '+(!w||agendaBusy?"disabled":"")+'>Confirmar registro</button> <button class="btn secondary small" id="agenda-new">Novo</button><p id="agenda-status" role="status">'+text(agendaMessage)+'</p></section>'+calendarHistory()+'</div><div class="stack"><section class="panel"><h2>Partidas e compromissos</h2>'+c.fixtures.map(x=>'<div class="issue-item"><strong>'+text(x.opponent)+'</strong><p>'+text(x.date?date(x.date):"Sem nova data")+' · '+text(x.competition||"Competição a confirmar")+' · '+text(venueLabels[x.venue])+'</p><small>'+text(x.display_status)+'</small>'+(x.kind==="fixture"?'<button class="btn secondary small" data-agenda-edit="'+text(x.id)+'">Atualizar</button>':'')+'</div>').join("")+'</section><section class="panel"><h2>Janelas observadas</h2>'+(c.windows.length?c.windows.map(x=>'<div class="issue-item"><strong>'+text(x.code)+'</strong><p>'+date(x.date)+' a '+date(x.end)+'</p><button class="btn secondary small" data-agenda-edit="'+text(x.id)+'">Atualizar</button></div>').join(""):'<p>Sem intervalo comprovado.</p>')+'<small>Uma janela registrada não confirma uma transferência nem avanço da carreira.</small></section></div></div>';
 }
 async function saveAgenda(){
@@ -1137,6 +1155,7 @@ document.addEventListener("click",e=>{
  if(btn.dataset.handoffCase&&btn.dataset.handoffChoice){void saveHandoff(btn.dataset.handoffCase,btn.dataset.handoffChoice);return}
  if(btn.id==="aux-read"){void readAux();return}
  if(["aux-agenda","aux-market","aux-squad"].includes(btn.id)){chooseAux({"aux-agenda":"agenda","aux-market":"mercado","aux-squad":"elenco"}[btn.id]);return}
+ if(btn.dataset.calendarLink){void confirmCalendarLink(btn.dataset.calendarLink);return}
  if(btn.id==="agenda-save"){void saveAgenda();return}
  if(btn.id==="agenda-new"||btn.dataset.agendaEdit){agendaEdit=btn.dataset.agendaEdit||null;auxFor="";agendaMessage="";render();return}
  if(btn.id==="squad-save"){void saveSquad();return}
